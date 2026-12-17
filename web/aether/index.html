@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#03040c">
+  <meta name="description" content="Aether Drift — a looping procedural fly-through of a ringed gas giant, a stargate, an alien ocean with racing speedboats and the hyperspace tunnel between them. Built with C++, WebAssembly and WebGPU.">
+  <title>Aether Drift — a WebGPU odyssey</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23050918'/%3E%3Ccircle cx='32' cy='32' r='7' fill='%23dff6ff'/%3E%3Cellipse cx='32' cy='32' rx='25' ry='10' fill='none' stroke='%2367dcff' stroke-width='2.4' transform='rotate(-24 32 32)'/%3E%3Cellipse cx='32' cy='32' rx='25' ry='10' fill='none' stroke='%23ffb35c' stroke-width='1.8' opacity='.85' transform='rotate(42 32 32)'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <canvas id="gpu" aria-label="Aether Drift: a looping 3D fly-through of a ringed gas giant, a stargate and an alien ocean world."></canvas>
+
+  <div class="atmosphere" aria-hidden="true"></div>
+
+  <div id="ui" class="hud">
+    <header class="topbar">
+      <div class="brand">
+        <svg class="sigil" viewBox="0 0 48 48" aria-hidden="true">
+          <defs>
+            <linearGradient id="sigilGrad" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#7ee6ff"/>
+              <stop offset="0.55" stop-color="#c5b4ff"/>
+              <stop offset="1" stop-color="#ffb35c"/>
+            </linearGradient>
+          </defs>
+          <circle cx="24" cy="24" r="3" fill="#f4fcff"/>
+          <circle cx="24" cy="24" r="11" fill="none" stroke="rgba(200,235,255,.22)" stroke-width="1"/>
+          <ellipse cx="24" cy="24" rx="20" ry="7.4" fill="none" stroke="url(#sigilGrad)" stroke-width="1.5" transform="rotate(-24 24 24)"/>
+          <ellipse cx="24" cy="24" rx="20" ry="7.4" fill="none" stroke="rgba(255,255,255,.5)" stroke-width="1" stroke-dasharray="2 6" transform="rotate(38 24 24)"/>
+          <circle cx="41" cy="14" r="2.2" fill="#ffcf8a"/>
+        </svg>
+        <div class="brand-text">
+          <h1>Aether Drift</h1>
+          <p>An infinite loop in six movements</p>
+        </div>
+      </div>
+      <div class="top-actions">
+        <div class="status-pill" id="statusPill" aria-live="polite">
+          <span class="dot"></span>
+          <span id="statusText">Autopilot</span>
+        </div>
+        <button id="soundBtn" class="icon-btn" type="button" aria-label="Enable ambient sound" aria-pressed="false" title="Ambient sound (M)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 9.5h3.2L12 5.6v12.8l-4.8-3.9H4z"/>
+            <path class="sound-waves" d="M15.3 9.1a4 4 0 0 1 0 5.8M17.8 6.6a7.6 7.6 0 0 1 0 10.8"/>
+            <path class="sound-slash" d="M15.5 9.5l5 5M20.5 9.5l-5 5"/>
+          </svg>
+        </button>
+        <button id="fullscreenBtn" class="icon-btn" type="button" aria-label="Toggle fullscreen" title="Fullscreen (F)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <section class="act-card" id="actCard" aria-live="polite">
+      <div class="act-kicker">
+        <span id="actNumeral">Act I</span>
+        <i class="rule"></i>
+        <span id="actPlace">Aurelia Halo</span>
+      </div>
+      <h2 id="actTitle">Drift</h2>
+      <p class="sub" id="actSubtitle">An ocean of ice, a sleeping colossus, and the first breath of speed.</p>
+    </section>
+
+    <dl class="telemetry" aria-hidden="true">
+      <dt>Velocity</dt><dd id="telVelocity">0.21 c</dd>
+      <dt>Altitude</dt><dd id="telAltitude">1,860 km</dd>
+      <dt>Sector</dt><dd id="telSector">Aurelia Halo</dd>
+      <dt>Frame rate</dt><dd id="telFps">— fps</dd>
+    </dl>
+
+    <footer class="transport">
+      <div class="timeline-wrap">
+        <div class="markers" id="actMarkers" aria-hidden="true"></div>
+        <div id="progress" class="progress" role="progressbar" aria-label="Flight progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div id="progressFill" class="progress-fill"></div>
+        </div>
+      </div>
+      <div class="transport-row">
+        <div class="left-controls">
+          <button id="playBtn" class="play-btn" type="button" aria-label="Pause fly-through" title="Play / pause (Space)"></button>
+          <button id="speedBtn" class="chip" type="button" aria-label="Playback speed" title="Playback speed">1.0×</button>
+          <button id="restartBtn" class="chip ghost" type="button" aria-label="Restart loop" title="Restart (R)">Restart</button>
+        </div>
+        <div class="clock" aria-hidden="true">
+          <span id="timeNow">00:00</span><span class="slash">/</span><span id="timeTotal">01:12</span>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <div class="hint" id="hint" aria-hidden="true">Drag to look around · Space pause · R restart · H hide interface</div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <div id="loader" class="loader">
+    <div class="loader-inner">
+      <svg class="mark" viewBox="0 0 64 64" aria-hidden="true">
+        <circle cx="32" cy="32" r="4" fill="#effaff"/>
+        <circle cx="32" cy="32" r="15" fill="none" stroke="rgba(190,230,255,.18)" stroke-width="1"/>
+        <ellipse cx="32" cy="32" rx="27" ry="10" fill="none" stroke="rgba(125,225,255,.8)" stroke-width="1.4" transform="rotate(-24 32 32)"/>
+        <ellipse cx="32" cy="32" rx="27" ry="10" fill="none" stroke="rgba(255,180,100,.7)" stroke-width="1.1" transform="rotate(40 32 32)"/>
+        <circle cx="55" cy="19" r="2.4" fill="#ffcb86"/>
+      </svg>
+      <h1>Aether Drift</h1>
+      <p class="tagline">A procedurally generated odyssey</p>
+      <div class="bar" aria-hidden="true"></div>
+      <div class="status" id="loaderStatus">Awakening the stars</div>
+    </div>
+  </div>
+
+  <div id="errorScreen" class="error-screen hidden" role="alert">
+    <div class="error-card">
+      <div class="error-kicker">Transmission interrupted</div>
+      <h2>WebGPU could not start</h2>
+      <p id="errorMessage"></p>
+      <ul class="error-tips">
+        <li>Use a recent Chrome, Edge, Safari or Firefox with WebGPU enabled.</li>
+        <li>Hardware acceleration must be on in your browser settings.</li>
+        <li>Serve this folder over <code>http://localhost</code> (run <code>./serve.sh</code>) rather than opening the HTML file directly.</li>
+      </ul>
+      <div class="error-actions">
+        <button id="retryBtn" class="play-btn wide" type="button">Try again</button>
+        <a class="chip" href="https://developer.mozilla.org/en-US/docs/Web/API/WebGPU_API" target="_blank" rel="noreferrer">About WebGPU</a>
+      </div>
+    </div>
+  </div>
+
+  <script src="space.js"></script>
+  <script src="audio.js"></script>
+  <script src="ui.js"></script>
+</body>
+</html>

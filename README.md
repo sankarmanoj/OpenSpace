@@ -1,0 +1,315 @@
+# Long Ascent
+
+**Meridian Launch Complex — the first 3D environment for Long Ascent, built on the Pookoo engine.**
+
+Long Ascent is a cooperative space-program game in development; this repository contains its first 3D environment, **Meridian Launch Complex**. The 91-metre Long Ascent 07 heavy-lift rocket holds on Pad 01, an orange core stage and white boosters beside a grey lattice service tower, swing arms, lightning masts, tank farm, integration hall, grassy headlands and offshore islands, rendered in clear morning light over the Nerid coast. The launch is playable: enter flight control and fly a manual, KSP-style ascent with throttle, attitude control, SAS modes, staging and a navball to the 100 km space line.
+
+The demo runs on **Pookoo**, a compact, dependency-free C++20 game engine built directly on WebGPU and WGSL and compiled to WebAssembly. It focuses on the things that make real-time scenes feel photographic: HDR lighting, image-based reflections, soft sun shadows, a physically based material pipeline, atmospheric perspective and a filmic lens. Every mesh, sign, cloud and particle in Meridian Launch Complex is generated at runtime. Long Ascent is the game; Pookoo is the engine, and both — renderer, scene, flight simulation and page shell — are implemented in C++ under [pookoo-cpp/](pookoo-cpp/).
+
+![Long Ascent — Meridian Launch Complex](docs/long-ascent-hero.jpg)
+
+## Run it
+
+```bash
+./serve.sh                 # http://localhost:8080
+# ./serve.sh 8081          # or choose another port
+```
+
+Open the URL in a current WebGPU-capable browser (Chrome, Edge, or a recent Safari/Firefox with WebGPU and hardware acceleration enabled). `web/` is a complete static application with the prebuilt WASM module, so there is no npm install and no build needed just to run it. WebGPU requires a secure context, so use `http://localhost`, not a `file://` URL.
+
+To rebuild the engine and game from the C++ sources:
+
+```bash
+./pookoo-cpp/build.sh     # Emscripten 4.0.10+ with the emdawnwebgpu port
+```
+
+The first build downloads the emdawnwebgpu port into the repository's `.emcache/`.
+
+The interface starts in **Hero** view with the camera drifting slowly. Use the chips and tabs to fly the five cameras, scrub graphics quality, hold the scene clock or hide the interface. To launch, click **Launch Long Ascent 07** in the scene card and press **Space** to ignite stage 1 — see [Manual launch](#manual-launch). The scene runs at 60 fps at 1920×1200 on the High preset on an Apple M3 Pro in headless Chrome.
+
+### Exploring the complex
+
+| Input | Action |
+| --- | --- |
+| **Drag** on the scene | Orbit the camera around its target; the horizon, sun and reflections stay live |
+| **Wheel / trackpad scroll** | Zoom in and out |
+| **Double-click** or **R** | Reset the orbit/zoom offsets |
+| **1 – 5** or the bottom tabs | Hero · Launch · Tower · Complex · Coast camera framings |
+| **A** / Drift chip | Toggle the slow cinematic camera drift |
+| **Space** / pause button | Hold or resume scene time (clouds, sea, steam and drift stop) |
+| **Q** / Graphics chip | Cycle High → Balanced → Performance → Cinematic |
+| **F** | Toggle fullscreen |
+| **H** | Hide or restore the interface |
+
+### Manual launch
+
+Click **Launch Long Ascent 07** in the scene card to enter flight control. The camera cuts to the vehicle and the flight HUD appears; the rocket stays held on Pad 01 until you press **Space** for the first stage. The flight keys are the Kerbal Space Program layout:
+
+| Input | Action |
+| --- | --- |
+| **Space** | Ignite stage 1, then advance the next stage |
+| **W / S** | Pitch down / up |
+| **A / D** | Yaw left / right |
+| **Q / E** | Roll left / right |
+| **Shift / Ctrl** (hold) | Throttle up / down |
+| **Z / X** | Full throttle / cut throttle |
+| **T** | Toggle SAS |
+| **F** | Cycle SAS mode: Stability → Prograde → Retrograde → Radial Out → Radial In |
+| **R** | Toggle RCS |
+| **Esc** or the pause button | Hold or resume flight |
+| **Backspace** or **Abort to pad** | Abort the flight and reset to Pad 01 |
+| **Drag / wheel / double-click** | Orbit a full 360° around the vehicle, zoom and recentre the flight camera |
+| **H** | Hide or restore the interface |
+
+In explore mode **Space** still holds the scene; in flight mode it is the stage key. **Q**, **A**, **R** and **F** intentionally take over from the explore shortcuts while flying, so use the top-bar buttons for pause, fullscreen and hiding the interface; graphics quality and camera drift are available again on the pad.
+
+The page also supports deep links:
+
+```text
+?preset=hero|launch|tower|complex|coast   start on a particular camera
+?quality=high|balanced|performance|cinematic
+?hud=0                              start with the interface hidden
+?auto=0                             start with camera drift off
+?paused=1                           start with scene time held
+```
+
+The browser console hook `window.__pookoo` exposes a facade over the live C++ engine, scene, presets, camera helpers and manual-flight state (`flight`, `startFlight`, `resetFlight`, `getFlightState`) for screenshots and tests; `setSky()` tunes the live cloud coverage/density/field offset and `setSceneTime()` seeks the scene clock for deterministic cloud frames. See [Testing](#testing).
+
+## Manual launch
+
+Long Ascent 07 is split into three dynamic stage groups — two side boosters, a five-engine core with interstage, and an upper stage with its own vacuum engine. Flight uses a compact point-mass model: stage masses, thrust, specific impulse, propellant depletion, gravity and atmospheric drag all change the trajectory. The rocket is held on the pad until stage 1 ignition and then lifts off under its own thrust.
+
+| Stage | What Space does |
+| --- | --- |
+| **1** | Ignites all nine first-stage engines and releases the pad |
+| **2** | Jettisons both side boosters as falling debris |
+| **3** | Separates the core stage, ignites the upper-stage engine and continues on the remaining stack |
+
+The HUD follows the Kerbal Space Program instrument-cluster layout: a mission clock and phase at the top-left, a staging stack down the left with per-propulsion-stage delta-v and propellant, flight data on the right, and a bottom-centre instrument cluster with the throttle, a bezel-mounted navball (speed above, heading/pitch below, prograde/retrograde markers, SAS/RCS indicators), a G-force tape and the next-stage control. Altitude, vertical speed, downrange distance, TWR, mass, max Q, mission time, SAS state and the current SAS mode stay in view; the exo-atmospheric panel keeps the ballistic profile and apogee readouts. Engine plumes are additive, while the exhaust trail and pad cloud are dynamic particle systems.
+
+Above 6 km the flight hands the view over to a KSP-style scaled-space planet. The local Meridian scenery and sea are grouped, fogged into a blue veil and hidden; a procedural 600 km globe takes over with land, ocean and cloud detail, a limb-relative air glow and — once the camera is above the 70 km atmosphere — an additive atmosphere shell. The low cloud deck is real volumetric geometry a couple of kilometres up, so the rocket climbs into and out of it before the hand-off; the local deck then retires with the terrain as the sky turns a deeper blue and fades into the procedural star field. The same 600 km radius drives the flight model's gravity falloff.
+
+At 70 km the launch panel is replaced by an exo-atmospheric HUD: a ballistic profile chart with the planet limb, atmosphere, 100 km target, current position and estimated apogee; altitude, speed, estimated apogee and time to it, mass, upper-stage propellant, SAS/RCS/engine state and the camera controls. The final-stage column retires once the last stage is spent. The apogee and time-to-apogee readouts are vertical ballistic estimates under the 600 km planet's gravity (assuming engines are cut), not orbital elements.
+
+| | |
+| --- | --- |
+| ![Powered ascent with the flight HUD](docs/long-ascent-flight.jpg) | ![Planet-scale view above the cloud deck](docs/long-ascent-altitude.jpg) |
+| **Powered ascent** — booster and core propellant burn, with the pad cloud behind | **High altitude** — the local world has handed off to the scaled-space planet |
+
+![Exo-atmospheric flight HUD with ballistic profile above the planet](docs/long-ascent-space.jpg)
+
+*Space flight — the exo-atmospheric HUD at 142 km, with the ballistic profile and the planet below.*
+
+The current objective is to cross the **100 km space line**, not to enter orbit. Reaching it holds the flight and opens a result card with **Continue flight** and **Return to pad**; a ground contact shows **Vehicle lost**. The flight controller does not yet include orbital mechanics, an orbital map, time warp or RCS translation.
+
+## The scene
+
+| | |
+| --- | --- |
+| ![Hero, no interface](docs/long-ascent-hero-raw.jpg) | ![Launch, low angle](docs/long-ascent-launch.jpg) |
+| **Hero** — the full vehicle, Pad 01 and morning light | **Launch** — nine engines above the flame trench |
+| ![Tower](docs/long-ascent-tower.jpg) | ![Complex](docs/long-ascent-complex.jpg) |
+| **Tower** — swing arms, crew access and floodlights | **Complex** — hardstand, tanks, water tower, hall and coast |
+| ![Coast](docs/long-ascent-coast.jpg) | **Coast** — tidal flats, offshore islands and open water beyond Pad 01 |
+
+These environment captures are made without the interface; the Coast tab shows the shoreline, the tidal shallows and the far islands that sit behind the pad in the other framings.
+
+Every detail is real geometry or a procedural shader:
+
+- **Long Ascent 07** — orange insulated core stage with black/white roll-pattern bands, white side boosters with navy bands, a white service module, a conical crew capsule with windows, a slender launch-abort truss tower, five core engines and four booster engines, folded grid fins, raceways, weld seams, umbilical lugs and crisp runtime-generated markings (`LONG ASCENT`, `07`, `MERIDIAN` booster wordmarks).
+- **Pad 01** — octagonal flame-hardstand with painted hazard bands, walk-in flame opening, access stairs, railings, launch table, hold-down arms, rainbird deluge risers and pipework.
+- **Service tower** — 114 m grey steel lattice tower, platforms and stairs, an elevator shaft, floodlight banks, a hammerhead crane, four swing arms and a docked crew-access room, with red beacons on top.
+- **Support site** — integration hall with barrel-vault roof and illuminated operations sign, mission-control annex with dishes, two propellant spheres (LOX / CH4), a water tower, three lightning masts with catenary conductors, floodlight masts, a tanker, pickups, cable reels, containers and a services road.
+- **Landscape** — a 12 km coastal heightfield with rolling grass fields, dune ridges, rocky headlands and rocky offshore islands; thousands of alpha-tested grass and shrub cards; an engineered flat for the launch site; and a shoreline height field that drives shallow-water colour and foam on the 160 km sea. A buoy and service vehicle headlights add scale.
+- **Living atmosphere** — blue morning sky with a real volumetric cloud deck you can climb through, a high side-lit sun, long soft shadows, lens bloom, and soft camera-facing deluge steam / cold-vapour particles that sit correctly against geometry.
+
+<p align="center"><img src="docs/long-ascent-mobile.jpg" width="300" alt="Long Ascent on a phone-sized viewport"></p>
+
+## The Pookoo engine
+
+Pookoo is deliberately small, readable and dependency-free. The engine, the game and the page shell are C++20, compiled to WebAssembly with Emscripten and the emdawnwebgpu port; the WebGPU C API and WGSL are the only runtime underneath them. The WGSL sources live alongside the C++ and are resolved at build time by a small include preprocessor, so the page only loads a single generated loader and the WASM module. The DOM/HUD layer is driven from C++ through Emscripten's HTML5 and embind bridges.
+
+| Layer | What it does |
+| --- | --- |
+| **Core** (`engine.hpp/.cpp`) | Adapter/device and surface setup, quality tiers, DPR and pixel budgets, render-target sizing, the animation loop, pause/time-scale, telemetry, device-loss callback. |
+| **Renderer** (`renderer.hpp/.cpp`) | WGSL module compilation, pipeline and bind-group layouts, mesh/texture upload, environment bake, shadow-map fitting, the full frame graph and quality-dependent shadow-map sizing. |
+| **Scene** (`scene.hpp/.cpp`) | `Scene`, `Node` hierarchy with Euler or quaternion orientation, `Mesh`, `PerspectiveCamera`, `Sky` configuration, point lights, fog, post settings, particle systems and an `OrbitRig` helper. |
+| **Geometry** (`geometry.hpp/.cpp`) | Box, quad, plane, lathe/revolved surfaces, cylinders/cones, spheres, curved decals, swept tubes, catenaries, beams and a merging `MeshBuilder` that turns thousands of parts into a handful of draws. |
+| **Materials & assets** (`material.hpp/.cpp`, `canvas2d.hpp/.cpp`) | PBR/foliage/terrain/pad/water/flame/planet/atmosphere material definitions, sRGB linearisation, C++-driven Canvas2D procedural textures (signage, wordmarks, grass/shrub cards, tileable turf and particle noise), text decals and LED signs. |
+| **Math & noise** (`math.hpp`) | Column-major `mat4`, quaternion helpers, projectors, inverse/transpose/normal matrices, colour conversion, seeded RNG, value noise and fBm. |
+| **Shaders** (`pookoo-cpp/shaders/*.wgsl`) | Sky model with a star field and altitude-aware horizon, IBL baking, shadow depth, PBR/foliage/terrain/pad/water/flame/planet/atmosphere materials, a world-space volumetric cloud pass, soft particles, bloom and composite. Includes are resolved into `src/shader_sources.hpp` at build time. |
+| **Game** (`game/src/meridian.cpp`, `flight.cpp`, `app.cpp`) | The Meridian complex (about 193 draws and 550K triangles at rest, built procedurally at load), the manual flight model and navball, and the camera/input/HUD/page shell. The rocket is split into dynamic core, upper and booster hierarchies with separate flame meshes, and a hidden 600 km scaled-space planet is generated for high-altitude flight. |
+
+### Frame graph
+
+1. **Shadow pass** — a fitted orthographic sun map (`depth32float`, 4K by default) with normal-offset PCF and per-pixel Vogel-disk rotation.
+2. **Opaque HDR pass** — the procedural sky is drawn full-screen, then PBR/foliage/terrain/pad/water geometry, all into a 4× MSAA `rgba16float` target.
+3. **Linear-depth MRT** — the same pass also writes per-pixel view distance (with a sky sentinel) through a resolved `r16float` target. This is what lets particles fade where they intersect real geometry without a depth pre-pass.
+4. **Volumetric cloud pass** — the opaque colour is resolved, then a full-screen ray march integrates a world-space cloud slab against the resolved scene distance and writes the cloud-composited colour back into the MSAA target. A 64³ tileable noise volume (fBm body, two Worley billow channels and a fine fBm channel) is generated once at startup; marching uses adaptive steps, a camera-distance LOD for the finer octaves and a short sun-direction light march with a dual-lobe multiple-scattering approximation.
+5. **Transparent pass** — textured decals, additive rocket exhaust and soft steam/vapour and exhaust billboards share the MSAA target and depth buffer, then resolve to HDR for post. Because clouds are composited before this pass, particles always sit in front of the deck.
+6. **Bloom** — a Karis-weighted bright pass, then six downsample levels with normalized 13-tap weights, mixed back in the composite.
+7. **Composite** — exposure, bloom, an analytic anamorphic lens flare, ACES filmic tone mapping, saturation/contrast grade, warm-highlight/cool-shadow split tone, vignette, display-space film grain and sRGB encoding.
+
+The opaque and transparent submits are split on purpose: the resolved depth MRT is only read in the second submit, so no texture is ever sampled while it is a render target.
+
+### Lighting and material model
+
+- **Direct sun** — GGX specular, correlated Smith visibility, Burley diffuse, Schlick Fresnel and optional clearcoat, tinted by the sky’s sun colour and intensity.
+- **Point lights** — up to four local lights with inverse-square falloff, windowing and a warm tint; the Meridian scene uses four to stand in for floodlights and bounce.
+- **Image-based lighting** — at scene load Pookoo renders the procedural sky into a 256² source cube, prefilters it into a six-level roughness cube (20-tap GGX) and convolves a separate 32² irradiance cube with a cosine-weighted hemisphere. The sun disc is left out of the bake: direct sunlight already provides it analytically, and keeping it out avoids baked hot spots on rough materials. Rocks, concrete and foliage read correctly as a result.
+- **Shadowing** — the sun map is fitted from the scene’s shadow-caster bounds with a user override; the binding offset and PCF radius are tunable. Terrain and water are receiver-only.
+- **Atmosphere** — the sky shader blends an art-directed morning gradient with analytic sun glow, a limb-darkened HDR sun disc, a cool dust band opposite the sun and a procedural star field for high-altitude flight. The same `skyRadiance()` (with the painted cloud approximation) powers the IBL bake, so reflections, ambient light and the visible horizon agree, while the direct view uses `skyRadianceClear()` and the renderer's volumetric cloud pass.
+- **Volumetric clouds** — a world-space slab from `Sky::cloudAltitude` upward by `Sky::cloudThickness`, ray-marched at 64 adaptive steps with per-pixel jitter. Coverage comes from a slow weather map, the body from a warped 3D fBm plus rounded Worley billows, and the edges from two finer Worley/fBm erosion octaves (dropped with distance by a simple LOD). Light marching toward the sun is combined with a cool ambient fill, forward-scattering sun tint and powder darkening. Because the slab and its wind drift live in world space, moving the camera produces full parallax, the rocket is correctly occluded when it enters a bank, and the deck is passed through rather than fading over the rocket.
+- **Ocean anti-aliasing** — the Nerid sea filters its analytic swell and texture ripples against the pixel footprint, widens the environment-reflection LOD and sun-glint lobe with distance, and samples foam and shore-height depth through mip chains. During flight the near plane tightens as the vehicle climbs, preserving depth precision for distant shorelines while the rocket stays in view. This removes the pixel-scale sparkle and crawling that would otherwise appear when the tracking camera moves quickly over the coast.
+- **Scaled-space planet** — above the local frame's useful range a 600 km procedural globe takes over. Its albedo and coverage maps are painted once at load; high-frequency tiling noise adds cloud breakup and surface grain in the shader. A limb-relative air glow and an additive 70 km atmosphere shell provide the blue edge without washing the surface, and the flight hands off through a height-fog veil rather than a hard pop. The camera far plane expands for the planet and contracts again on return to the pad. KSP uses the same broad idea: detailed local terrain near the camera, a low-detail planet proxy in scaled space, and a separate atmosphere layer.
+- **Materials** — `pbr` (optional base-colour, normal, ORM and emissive maps, clearcoat, LOD bias for crisp distance markings), `foliage` (early-discard alpha-cutout cards for grass and shrubs, with a near-camera cull to protect fill rate during camera moves), `flame` (unlit additive exhaust with procedural flicker), `planet` (procedural scaled-space surface and clouds), `atmosphere` (additive limb glow), plus dedicated `terrain`, `pad` and `water` shaders. PBR materials receive world-space micro-normal/roughness breakup, height fog, contact shadowing and AO from the ORM texture.
+- **Standard texture pack** — materials bind default 1×1 textures when maps are missing, so procedural materials and textured materials share one pipeline and one bind-group layout.
+- **Terrain** — layered field/season masks, a tileable Canvas-baked turf albedo sampled at two scales, 1–3 m clump variation, slope/elevation rock blending, wind-rippled sand and dark wet shoreline; vegetation is real alpha-cutout cards (three crossed planes per clump) scattered by noise and excluded from paved and structural areas.
+- **Water** — a per-scene shoreline height texture drives depth-based shallow/deep colour and shore foam; wave normals combine analytic swell trains with mip-filtered texture ripples; Fresnel reflection samples the prefiltered sky; sun glitter uses a controlled two-lobe sparkle. Distant slopes are flattened using view distance to suppress specular aliasing.
+- **Particles** — one instanced draw per effect. The vertex shader animates positions, growth, turbulence and billboard orientation from per-instance data; the fragment shader samples a tileable noise texture for density and self-shadowing, then uses the resolved scene depth for soft intersection fades. An angular size clamp prevents a close puff from blanketing the frame. A system marked `dynamic: true` has its instance buffer rewritten every frame; the launch uses this for the pad cloud and exhaust trail that follow the moving vehicle.
+
+### Quality tiers
+
+| Preset | Internal scale | Max output pixels | Max DPR | Shadow map |
+| --- | ---: | ---: | ---: | ---: |
+| **Cinematic** | 1.12× | 2.6 MP | 1.6 | 4096² |
+| **High** (default) | 1.0× | 2.4 MP | 2.0 | 4096² |
+| **Balanced** | 0.86× | 1.7 MP | 1.5 | 2048² |
+| **Performance** | 0.72× | 1.0 MP | 1.25 | 1024² |
+
+Targets are capped separately, so high-DPI phones and 4K monitors stay inside a safe pixel budget while the composite always fills the canvas. Switching quality recreates only targets, bloom bind groups and the shadow map; pipelines are compiled once at boot. Graphics quality and camera-drift preference are remembered in `localStorage` and can be overridden by the URL.
+
+### Use Pookoo from C++
+
+The engine is a normal C++20 library. Add `pookoo-cpp/include` to the include path and compile the engine sources with the game sources, exactly as `pookoo-cpp/build.sh` does.
+
+```cpp
+#include "pookoo/engine.hpp"
+#include "pookoo/geometry.hpp"
+#include "pookoo/material.hpp"
+
+using namespace pookoo;
+
+EngineCallbacks callbacks;
+callbacks.onFrame = [](float dt, Engine& engine) { /* per-frame camera / HUD work */ };
+Engine* engine = new Engine("#stage", "high", callbacks);
+engine->init([engine]() {
+    Scene* scene = new Scene("my-scene");
+    scene->sky.azimuth = 1.35f;
+    scene->sky.elevation = 18.0f;
+    scene->camera.setPose({16, 6, 22}, {0, 4, 0}, 45.0f);
+
+    MeshBuilder builder("crate");
+    builder.add(boxGeometry(2, 2, 2));
+    Material* mat = pookoo::material("crate").color("#c9c6bd").roughness(0.45f)
+        .metallic(0.2f).clearcoat(0.35f).build();
+    scene->add(new Mesh(new Geometry(builder.build()), mat, "crate"));
+
+    engine->setScene(scene);   // uploads resources and bakes the sky IBL
+    engine->start();           // runs the frame loop
+}, [](const std::string& error) { /* show an error */ });
+```
+
+Useful entry points (all declared in `pookoo-cpp/include/pookoo/`):
+
+- `Engine` — `init(onReady, onError)`, `setScene(scene)`, `start()`, `stop()`, `setPaused(bool)`, `setQuality(name)`, `setTimeScale(n)`, `applySize()`; configure it with `EngineCallbacks{onStage, onDeviceLost, onFrame}`.
+- `Scene` — root `Node` hierarchy, `PerspectiveCamera`, `Sky`, point lights, fog, `post` settings and `onUpdate(dt, time)`. Mark moving meshes `dynamic = true` so their object uniforms are rewritten each frame.
+- Geometry — the `MeshBuilder` primitives (box, quad, plane, lathe, cylinder, sphere, curved decal, tube, catenary, beams) and `Geometry` buffers with bounds.
+- Materials — `MaterialBuilder` via `pookoo::material(name)…build()` with the `pbr`, `foliage`, `terrain`, `pad`, `water`, `flame`, `planet` and `atmosphere` shaders; procedural textures via `canvasTexture`, `Canvas2D`, `textDecal`, `lightSignTexture`, `flagTexture`, `particleNoiseTexture` and `TextureAsset`.
+- `FxSystem` and `scene->fx` for soft-particle systems (see `buildSteam()` and the dynamic `flight-smoke` bank in `meridian.cpp`).
+- `scene->terrainMap`, `terrainMapTransform`, `terrainMapRange` for terrain/water shaders that need a CPU-baked height field.
+
+`pookoo-cpp/game/src/meridian.cpp` is the worked example: terrain, sea, the rocket, all structures, signage, particle emitters, the five camera presets and the sky setup are there to copy from. `pookoo-cpp/game/src/app.cpp` shows the DOM/camera/input shell, and `pookoo-cpp/game/src/flight.cpp` the flight model and navball.
+
+## Project layout
+
+```text
+pookoo-cpp/
+  README.md                  C++ engine/game architecture notes
+  include/pookoo/            public engine headers (math, geometry, scene, material,
+                             canvas2d, renderer, engine)
+  src/                       engine implementation + embedded WGSL header (generated)
+  shaders/                   WGSL sources used by the C++ engine
+  scripts/embed_shaders.py   resolves //#include and writes src/shader_sources.hpp
+  game/include/longascent/   game headers (meridian, flight)
+  game/src/                  meridian.cpp, flight.cpp, app.cpp (main/UI/input/HUD)
+  tests/geometry_audit.cpp   primitive winding/normal regression audit
+  build.sh                   Emscripten + emdawnwebgpu build
+web/
+  index.html                 Long Ascent demo page, semantic HUD and loader
+  styles.css                 visual system, responsive layout, reduced-motion rules
+  wasm/long-ascent.js        generated Emscripten loader (toolchain glue)
+  wasm/long-ascent.wasm      the C++ engine + game
+  aether/                    archived Aether Drift web build (legacy prototype)
+tools/
+  cdp_pookoo.mjs             generic headless-Chrome screenshot/probe harness
+  long_ascent_e2e.mjs        end-to-end UI and input checks for this scene over CDP
+  launch_e2e.mjs             launch control, KSP keys, staging and mission checks over CDP
+  geometry_audit.mjs         compiles and runs the C++ winding/normal audit
+docs/
+  long-ascent-*.jpg          Long Ascent captures (hero, launch, tower, complex, coast, mobile,
+                             flight, altitude, space)
+  long-ascent-design.md      earlier design study kept for reference
+  aether/                    archived Aether Drift captures
+```
+
+### Renderer notes
+
+- WGSL files can include each other with `//#include "file.wgsl"`. `pookoo-cpp/scripts/embed_shaders.py` resolves and deduplicates the includes at build time and emits `src/shader_sources.hpp`; the renderer compiles those embedded sources at boot and surfaces compile errors with file/line information in the page and console.
+- The cube faces are baked in `+X, -X, +Y, -Y, +Z, -Z` order with a shared direction function in `env_source.wgsl` and `env_filter.wgsl`. The sky background and both bake paths call the same `skyRadiance` function.
+- All static scene parts are merged by material through `MeshBuilder`; the few alpha-cutout foliage cards are merged per material as well, and the stageable rocket keeps its core, upper stage and twin boosters as separate dynamic hierarchies. That is why a scene with hundreds of railing posts, tower beams, pipes, bolts, grass clumps and shrubs costs only about 193 draw calls at rest, with a handful more while flying.
+- The frame UBO is 736 bytes and the object UBO is 192 bytes, both laid out by hand to match the WGSL structs; texture bindings are uniform across material kinds. The GPU-side code makes no per-frame allocations in the steady state.
+- `tools/geometry_audit.mjs` verifies that triangle winding and vertex normals agree for every built-in primitive — the invariant that was violated by an early lathe/cylinder bug and made the rocket look transparent.
+
+## Testing
+
+The browser test harnesses need Node 22+ (for the built-in WebSocket) and Google Chrome; set `CHROME` if it lives somewhere else. The geometry audit needs a host C++20 compiler (`c++`, or set `CXX`). Rebuild the WASM module, start a server, then run the checks:
+
+```bash
+./pookoo-cpp/build.sh
+./serve.sh 8080 &
+node tools/geometry_audit.mjs
+node tools/long_ascent_e2e.mjs http://127.0.0.1:8080/
+# 29/29 checks: presets + transitions, scene card, drift toggle, pointer drag orbit,
+# wheel zoom, hold/resume clock, HUD hide/restore, keyboard shortcuts, quality cycle,
+# settled frame rate, and zero console errors.
+node tools/launch_e2e.mjs http://127.0.0.1:8080/
+# 51/51 checks: launch control, Space ignition, KSP attitude/throttle/SAS/RCS keys,
+# booster + core staging, reset, full 360° flight-camera orbit, a fast-forwarded
+# 100 km ascent with result/continue, the scaled-space hand-off, the exo-atmospheric
+# ballistic-profile HUD, crash result, and zero console errors.
+```
+
+For arbitrary screenshots, deep-link inspection or quick experiments:
+
+```bash
+node tools/cdp_pookoo.mjs --url http://127.0.0.1:8080/ --out test/hero.png --wait 3000
+node tools/cdp_pookoo.mjs --url 'http://127.0.0.1:8080/?preset=tower&hud=0&auto=0&paused=1' \
+  --width 1920 --height 1200 --out test/tower.png --wait 2500
+```
+
+The test run reported in this README was performed in headless Chrome 159 on an Apple M3 Pro (Metal). High quality held a locked 60 fps at 1440×900 and 1920×1200 with the default MSAA/HDR/shadow settings, including during powered flight with the navball, exhaust flames and dynamic smoke active, and in the 14 km scaled-space planet view. The E2E suite intentionally leaves `--shots` off while measuring sustained frame rate; headless Chrome's screenshot capture can starve the frame loop in the middle of a run, while the standalone captures in `docs/` were taken with the same High preset at a steady 60 fps.
+
+## Status and limitations
+
+- **WebGPU is required.** There is no WebGL fallback; if WebGPU is missing or the device is lost, the page shows a clear recovery screen. Test on a current Chrome/Edge first; Safari and Firefox WebGPU support varies by release and driver.
+- **Single sun shadow map**, fitted to the local complex. There are no cascaded shadow maps, SSAO, screen-space reflections or temporal anti-aliasing. The HUD label “Shadow 4K” describes the sun map.
+- **Forward renderer.** Up to four point lights and one directional light; no clustered light culling or many-light deferred path.
+- **Procedural content only.** There is no glTF/OBJ/fbx importer, skeletal animation, general rigid-body physics, audio engine, save system or networking layer. The Meridian scene builds its own animation, camera rig, particle instances and a purpose-built launch flight model. The DOM/HUD shell is driven from C++ through Emscripten's HTML5/embind bridges and stays outside the WebGPU renderer.
+- **Launching is a point-mass ascent to 100 km, not orbital flight.** The current flight controller models stage masses, thrust, specific impulse, propellant, gravity and drag; gravity falls off with the 600 km planet radius, but the trajectory is integrated against a local vertical rather than an orbit. There is no orbital mechanics, orbital map, time warp, RCS translation, landing or recovery yet. The high-altitude planet is a low-detail procedural proxy, not terrain-accurate geography or a day/night simulation; the space HUD's apogee and time-to-apogee are vertical ballistic estimates, not orbital elements. The camera can orbit a full 360° and swing above or below the vehicle, with a ground guard near the pad. The manual launch has three stage commands and a target of the 100 km space line; the wider campaign, docking, contracts and multiplayer in the design study remain unimplemented.
+- **No external assets.** Fonts in the interface are system stacks; the rocket markings, signs, sky, turf, grass/shrub cards, noise textures and every mesh are generated in code at runtime.
+- **Foliage is card-based.** Grass and shrubs are alpha-cutout cards (three crossed planes per clump) rather than full blade-level geometry, trading a little silhouette fidelity for draw-call and triangle economy. A near-camera fragment cull keeps camera fly-throughs from filling the screen with a single card.
+- **Performance figures are one machine.** Headless Chrome is a moving target for timing; use the live FPS chip as the source of truth and drop to Balanced or Performance on integrated GPUs.
+
+## Legacy prototype: Aether Drift
+
+The earlier C++ → WebAssembly fly-through prototype remains in the repository untouched under `web/aether/` (open `/aether/` once the server is running) and its source lives in `src/`, `shaders/`, `build.sh`, `tools/embed_shaders.py`, `tools/cdp_shots.mjs` and `tools/cdp_controls.mjs`. Its captures moved to `docs/aether/`. It shares the WebGPU/WGSL and Emscripten toolchain background with Pookoo, but Pookoo’s runtime is independent and does not use those files.
+
+The previous JavaScript implementation of Pookoo and the Long Ascent shell, Meridian scene and flight controller is preserved for reference in `docs/legacy-js-archive.zip`. It is not loaded, built or required by the game: the page now runs only the C++ module in `web/wasm/`, and the source of truth for the engine and game is `pookoo-cpp/`.
+
+## Credits
+
+- The Pookoo engine, the Long Ascent: Meridian Launch Complex scene, interface and captures in this repository are original work.
+- WebGPU and WGSL via the browser’s native implementation.
+- The C++/WebAssembly build uses Emscripten and the emdawnwebgpu port.
+- The Meridian complex is fictional; any resemblance to real launch pads is affection, not affiliation.
