@@ -11,7 +11,7 @@
 // reads the camera's altitude directly, exactly as it does at the end of a
 // Long Ascent flight. The globe itself is textured from NASA Blue Marble day
 // and night imagery with a separate satellite cloud layer.
-#include "longascent/orbit.hpp"
+#include "game/orbit.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -26,7 +26,7 @@
 #include "pookoo/geometry.hpp"
 #include "pookoo/material.hpp"
 
-namespace longascent {
+namespace game {
 namespace {
 
 using namespace pookoo;
@@ -1285,4 +1285,4 @@ void OrbitPodController::updateVisuals(float dt) {
     }
 }
 
-} // namespace longascent
+} // namespace game

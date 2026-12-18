@@ -8,7 +8,7 @@
 #include "pookoo/material.hpp"
 #include "pookoo/scene.hpp"
 
-namespace longascent {
+namespace game {
 
 using namespace pookoo;
 
@@ -93,4 +93,4 @@ MeridianWorld* buildMeridianScene();
  */
 PlanetHandles buildNeridPlanet(Scene* scene, bool visible = false);
 
-} // namespace longascent
+} // namespace game

@@ -2,7 +2,7 @@
 // Everything is generated at runtime: terrain, ocean, launch pad, the Long Ascent 07
 // heavy-lift vehicle, umbilical tower, tank farm, vehicles, signage, weather and lighting.
 // World units are metres, Y is up.
-#include "longascent/meridian.hpp"
+#include "game/meridian.hpp"
 
 #include <algorithm>
 #include <array>
@@ -15,7 +15,7 @@
 #include <utility>
 #include <vector>
 
-namespace longascent {
+namespace game {
 namespace {
 
 using namespace pookoo;
@@ -2933,4 +2933,4 @@ MeridianWorld* buildMeridianScene() {
     return world;
 }
 
-} // namespace longascent
+} // namespace game

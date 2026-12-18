@@ -28,16 +28,16 @@
 #include <utility>
 #include <vector>
 
-#include "longascent/flight.hpp"
-#include "longascent/meridian.hpp"
-#include "longascent/orbit.hpp"
+#include "game/flight.hpp"
+#include "game/meridian.hpp"
+#include "game/orbit.hpp"
 #include "pookoo/canvas2d.hpp"
 #include "pookoo/engine.hpp"
 #include "pookoo/scene.hpp"
 
 using emscripten::val;
 using namespace pookoo;
-using namespace longascent;
+using namespace game;
 
 namespace {
 
@@ -2873,7 +2873,7 @@ void appSetSceneTime(val time) {
 
 } // namespace
 
-EMSCRIPTEN_BINDINGS(longascent_app) {
+EMSCRIPTEN_BINDINGS(game_app) {
     emscripten::function("pookooAppGetInfo", &appGetInfo);
     emscripten::function("pookooAppGetCamera", &appGetCamera);
     emscripten::function("pookooAppGetFlightState", &appGetFlightState);

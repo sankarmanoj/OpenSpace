@@ -6,7 +6,7 @@
 // attitude source. The Pookoo engine supplies the scene, materials, particles
 // and quaternion math.
 
-#include "longascent/flight.hpp"
+#include "game/flight.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -17,7 +17,7 @@
 #include <string>
 #include <vector>
 
-namespace longascent {
+namespace game {
 
 namespace {
 
@@ -1241,13 +1241,13 @@ FlightHudState RocketFlight::getHudState() {
     return out;
 }
 
-} // namespace longascent
+} // namespace game
 
 // ---------------------------------------------------------------------------
 // Navball / attitude indicator (orthographic, body-fixed view of the world)
 // ---------------------------------------------------------------------------
 
-namespace longascent {
+namespace game {
 
 void drawNavball(Canvas2D& canvas, const NavballState& state) {
     const int W = canvas.width();
@@ -1414,4 +1414,4 @@ void drawNavball(Canvas2D& canvas, const NavballState& state) {
     canvas.restore();
 }
 
-} // namespace longascent
+} // namespace game

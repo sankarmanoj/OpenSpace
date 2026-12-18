@@ -5,11 +5,11 @@
 #include <string>
 #include <vector>
 
-#include "longascent/flight.hpp"
-#include "longascent/meridian.hpp"
+#include "game/flight.hpp"
+#include "game/meridian.hpp"
 #include "pookoo/scene.hpp"
 
-namespace longascent {
+namespace game {
 
 /** Low orbit altitude above the 600 km globe, in metres. */
 inline constexpr float ORBIT_ALTITUDE = 40000.0f;
@@ -159,4 +159,4 @@ OrbitWorld* buildOrbitScene();
 /** Camera framings for the orbit scene. */
 const std::vector<CameraPreset>& orbitCameraPresets();
 
-} // namespace longascent
+} // namespace game

@@ -6,11 +6,11 @@
 #include <string>
 #include <vector>
 
-#include "longascent/meridian.hpp"
+#include "game/meridian.hpp"
 #include "pookoo/canvas2d.hpp"
 #include "pookoo/math.hpp"
 
-namespace longascent {
+namespace game {
 
 using namespace pookoo;
 
@@ -310,4 +310,4 @@ private:
 /** Draws the navball into an existing canvas (app-owned HUD canvas). */
 void drawNavball(Canvas2D& canvas, const NavballState& state);
 
-} // namespace longascent
+} // namespace game
