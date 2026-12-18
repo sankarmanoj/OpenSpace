@@ -168,6 +168,8 @@ struct Scene {
     bool autoShadow = true;
     bool hasShadowBounds = false;
     Bounds shadowBounds;
+    float shadowPadXZ = 64.0f;
+    float shadowPadY = 10.0f;
     std::vector<FxSystem*> fx;
     std::function<void(float, float)> onUpdate;
     TextureAsset* terrainMap = nullptr;

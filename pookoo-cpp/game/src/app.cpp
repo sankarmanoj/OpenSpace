@@ -402,6 +402,20 @@ bool isFlightDiscreteKey(const std::string& code) {
            code == "KeyH";
 }
 
+bool isOrbitHeldKey(const std::string& code) {
+    return code == "KeyW" || code == "KeyS" || code == "KeyA" || code == "KeyD" ||
+           code == "KeyQ" || code == "KeyE" || code == "ShiftLeft" || code == "ShiftRight" ||
+           code == "ControlLeft" || code == "ControlRight" ||
+           code == "ArrowUp" || code == "ArrowDown" || code == "ArrowLeft" ||
+           code == "ArrowRight";
+}
+
+bool isOrbitDiscreteKey(const std::string& code) {
+    return code == "Space" || code == "KeyT" || code == "KeyF" || code == "KeyR" ||
+           code == "KeyZ" || code == "KeyX" || code == "Comma" || code == "Period" ||
+           code == "Backspace" || code == "Escape" || code == "KeyH";
+}
+
 // ---------------------------------------------------------------------------
 // Camera rig state
 // ---------------------------------------------------------------------------
@@ -425,13 +439,14 @@ struct Transition {
 
 Rig cloneRig(const Rig& r) { return r; }
 
-Rig rigFromPreset(const CameraPreset& preset) {
+Rig rigFromPreset(const CameraPreset& preset, float yOffset = 0.0f) {
     Rig r;
     const float dx = preset.position.x - preset.target.x;
     const float dy = preset.position.y - preset.target.y;
     const float dz = preset.position.z - preset.target.z;
     const float dist = std::sqrt(dx * dx + dy * dy + dz * dz);
     r.target = preset.target;
+    r.target.y += yOffset;
     r.dist = dist;
     r.yaw = std::atan2(dx, dz);
     r.pitch = std::asin(dy / dist);
@@ -471,6 +486,9 @@ enum ClickAction : int {
     CLICK_ABORT,
     CLICK_CONTINUE,
     CLICK_PAD,
+    CLICK_ORBIT_PILOT,
+    CLICK_ORBIT_EXIT,
+    CLICK_ORBIT_BURN,
 };
 
 struct ClickBinding {
@@ -496,8 +514,10 @@ bool fullscreenChangeCb(int eventType, const EmscriptenFullscreenChangeEvent* ev
 void toastTimerCb(void* userData);
 void cardTimerCb(void* userData);
 void flightEventTimerCb(void* userData);
+void orbitEventTimerCb(void* userData);
 void loaderHideTimerCb(void* userData);
 void bootTimerCb(void* userData);
+void assetPollCb(void* userData);
 
 struct App {
     // DOM.
@@ -514,12 +534,14 @@ struct App {
     std::string sceneId_ = "meridian";
     std::unique_ptr<Canvas2D> navball_;
     std::unique_ptr<Canvas2D> spaceProfile_;
+    std::unique_ptr<Canvas2D> orbitNavball_;
     val flightStageColumn_;
 
     bool ready_ = false;
     bool paused_ = false;
     bool autoCamera_ = true;
     bool flightMode_ = false;
+    bool orbitControlMode_ = false;
     bool resultOpen_ = false;
     bool spaceMode_ = false;
     bool reduceMotion_ = false;
@@ -552,11 +574,18 @@ struct App {
     std::unordered_set<std::string> flightKeys_;
     double lastFlightUiMs_ = 0.0;
     double lastNavballMs_ = 0.0;
+    std::unordered_set<std::string> orbitKeys_;
+    double lastOrbitUiMs_ = 0.0;
+    double lastOrbitNavballMs_ = 0.0;
+    int orbitEventTimer_ = 0;
+    float orbitTargetOffsetY_ = 0.15f;
 
     // Boot.
     double bootStartMs_ = 0.0;
     std::string bootSceneId_ = "meridian";
     std::string bootPresetId_ = "hero";
+    int earthAssetTimer_ = 0;
+    int earthAssetTicks_ = 0;
     val params_;
 
     // window.__pookoo hook.
@@ -575,6 +604,7 @@ struct App {
     val hookFlightUpper_;
     val hookFlightRoot_;
     val hookFlightFlags_;
+    val hookOrbit_;
 
     std::vector<std::unique_ptr<ClickBinding>> clickBindings_;
 
@@ -625,11 +655,25 @@ struct App {
     void updateFlightCamera(float dt);
     void setFuelBar(const char* id, const FuelState& fuel);
 
+    // Orbit control mode.
+    void startOrbitControl();
+    void stopOrbitControl();
+    void syncOrbitInput();
+    void clearOrbitKeys();
+    void bindOrbitController();
+    void updateOrbitUi(double now, bool force);
+    void showOrbitEvent(const std::string& title, const std::string& detail, const std::string& type);
+    void handleOrbitEvent(const OrbitEvent& ev);
+    float orbitViewYOffset() const;
+    void syncOrbitFacade();
+
     // Frame/boot.
     void onEngineFrame(float dt);
     void showError(const std::string& message);
     void bootStart();
     void bootCheckGpuAndInit();
+    bool earthAssetsReady();
+    void awaitEarthAssetsThenBoot();
     void onEngineReady();
     void buildSceneStep();
     void fuelStep();
@@ -647,6 +691,7 @@ struct App {
     val infoVal();
     val flightStateVal();
     void createFlightFacade(val hook);
+    void createOrbitFacade(val hook);
     void syncHookFacade();
     void debugFlightUpdate(double dt, double time);
     void debugFlightStage();
@@ -669,6 +714,10 @@ App::App() {
     val profileEl = el("spaceProfile");
     if (!profileEl.isNull() && !profileEl.isUndefined()) {
         spaceProfile_ = std::make_unique<Canvas2D>(profileEl);
+    }
+    val orbitNav = el("orbitNavball");
+    if (!orbitNav.isNull() && !orbitNav.isUndefined()) {
+        orbitNavball_ = std::make_unique<Canvas2D>(orbitNav);
     }
     flightStageColumn_ = doc_.call<val>("querySelector", std::string(".flight-stage"));
 }
@@ -715,6 +764,11 @@ const CameraPreset* App::presetById(const std::string& id) const {
     return findPresetIn(presets(), id);
 }
 
+float App::orbitViewYOffset() const {
+    if (!orbitActive() || !orbitWorld_ || !orbitWorld_->controller) return 0.0f;
+    return orbitWorld_->controller->altitude() - ORBIT_ALTITUDE;
+}
+
 void App::refreshHookPresets() {
     if (!hookCreated_ || hook_.isNull() || hook_.isUndefined()) return;
     val list = val::array();
@@ -748,12 +802,12 @@ void App::refreshSceneUi() {
         opt["classList"].call<void>("toggle", std::string("is-on"), on);
         opt.call<void>("setAttribute", std::string("aria-pressed"), on ? std::string("true") : std::string("false"));
     }
-    el("brandSub").set("textContent", orbit ? std::string("Rocket Pod \xC2\xB7 Nerid Orbit")
+    el("brandSub").set("textContent", orbit ? std::string("Rocket Pod \xC2\xB7 Earth Orbit")
                                             : std::string("Meridian Launch Complex"));
     doc_.set("title", orbit ? std::string("Long Ascent \xE2\x80\x94 Rocket Pod in Orbit")
                             : std::string("Long Ascent \xE2\x80\x94 Meridian Launch Complex"));
     el("stage").call<void>("setAttribute", std::string("aria-label"), orbit
-        ? std::string("Rocket Pod in Orbit: a crewed rocket pod above the Nerid planet, rendered in real time by the Pookoo engine.")
+        ? std::string("Rocket Pod in Orbit: a crewed rocket pod above Earth, rendered in real time by the Pookoo engine.")
         : std::string("Meridian Launch Complex: the Long Ascent 07 rocket on Pad 01 in morning light, rendered in real time by the Pookoo engine."));
     refreshHookPresets();
 }
@@ -803,6 +857,7 @@ void App::announceSceneSelection(const CameraPreset* preset) {
 }
 
 void App::setPreset(const std::string& id, bool instant, bool silent) {
+    if (orbitControlMode_) return;
     const CameraPreset* preset = presetById(id);
     applyPresetToInterface(preset, !instant);
     if (!silent) announceSceneSelection(preset);
@@ -812,12 +867,12 @@ void App::setPreset(const std::string& id, bool instant, bool silent) {
     dragging_ = false;
     body_["classList"].call<void>("remove", std::string("dragging"));
     if (!hasRig_) {
-        rig_ = rigFromPreset(*preset);
+        rig_ = rigFromPreset(*preset, orbitViewYOffset());
         transition_.reset();
         return;
     }
     if (instant) {
-        rig_ = rigFromPreset(*preset);
+        rig_ = rigFromPreset(*preset, orbitViewYOffset());
         transition_.reset();
         driftTime_ = 0.0;
         driftWeight_ = autoCamera_ ? 1.0f : 0.0f;
@@ -825,7 +880,7 @@ void App::setPreset(const std::string& id, bool instant, bool silent) {
         return;
     }
     const Rig from = displayRig();
-    Rig to = rigFromPreset(*preset);
+    Rig to = rigFromPreset(*preset, orbitViewYOffset());
     // Take the shortest way around the target so the camera never spins 300°.
     to.yaw += static_cast<float>(std::round((from.yaw - to.yaw) / TAU)) * TAU;
     Transition tr;
@@ -841,7 +896,7 @@ void App::setPreset(const std::string& id, bool instant, bool silent) {
 }
 
 void App::switchScene(const std::string& id, bool silent) {
-    if (!ready_ || !engine_ || flightMode_) return;
+    if (!ready_ || !engine_ || flightMode_ || orbitControlMode_) return;
     const std::string next = id == "orbit" ? "orbit" : "meridian";
     if (next == sceneId_) return;
     if (next == "orbit") {
@@ -850,6 +905,7 @@ void App::switchScene(const std::string& id, bool silent) {
             toast("Orbit scene unavailable");
             return;
         }
+        bindOrbitController();
     } else {
         if (!world_) {
             world_ = buildMeridianScene();
@@ -874,7 +930,7 @@ void App::switchScene(const std::string& id, bool silent) {
 
     const CameraPreset* preset = presetById(next == "orbit" ? "orbit" : "hero");
     currentPreset_ = preset;
-    rig_ = rigFromPreset(*preset);
+    rig_ = rigFromPreset(*preset, orbitViewYOffset());
     hasRig_ = true;
     transition_.reset();
     driftTime_ = 0.0;
@@ -928,11 +984,16 @@ void App::setPaused(bool value, bool silent) {
     paused_ = value;
     if (engine_) engine_->setPaused(paused_);
     body_["classList"].call<void>("toggle", std::string("is-paused"), paused_);
-    el("statusText").set("textContent", paused_ ? std::string("Held") : (flightMode_ ? std::string("Flight") : std::string("Live")));
+    el("statusText").set("textContent", paused_
+        ? std::string("Held")
+        : (flightMode_ ? std::string("Flight") : (orbitControlMode_ ? std::string("Piloting") : std::string("Live"))));
     val pauseBtn = el("pauseBtn");
     if (flightMode_) {
         pauseBtn.call<void>("setAttribute", std::string("aria-label"), paused_ ? std::string("Resume flight") : std::string("Hold flight"));
         pauseBtn.set("title", paused_ ? std::string("Resume flight (Esc)") : std::string("Hold flight (Esc)"));
+    } else if (orbitControlMode_) {
+        pauseBtn.call<void>("setAttribute", std::string("aria-label"), paused_ ? std::string("Resume pod") : std::string("Hold pod"));
+        pauseBtn.set("title", paused_ ? std::string("Resume pod (Esc)") : std::string("Hold pod (Esc)"));
     } else {
         pauseBtn.call<void>("setAttribute", std::string("aria-label"), paused_ ? std::string("Resume scene time") : std::string("Hold the scene"));
         pauseBtn.set("title", paused_ ? std::string("Resume scene time (Space)") : std::string("Hold scene time (Space)"));
@@ -1321,7 +1382,7 @@ void App::resetFlightMode() {
     pauseBtn.set("title", std::string("Hold / resume scene time (Space)"));
     const CameraPreset* preset = currentPreset_ ? currentPreset_ : presetById("hero");
     applyPresetToInterface(preset, false);
-    rig_ = rigFromPreset(*preset);
+    rig_ = rigFromPreset(*preset, orbitViewYOffset());
     hasRig_ = true;
     transition_.reset();
     driftTime_ = 0.0;
@@ -1331,6 +1392,201 @@ void App::resetFlightMode() {
     applyRig(displayRig());
     updateTelemetry(true);
     syncHookFacade();
+}
+
+// ---------------------------------------------------------------------------
+// Orbit pod control mode
+// ---------------------------------------------------------------------------
+
+void App::bindOrbitController() {
+    if (!orbitWorld_ || !orbitWorld_->controller) return;
+    orbitWorld_->controller->setEventCallback([this](const OrbitEvent& ev) {
+        this->handleOrbitEvent(ev);
+    });
+}
+
+void App::clearOrbitKeys() {
+    orbitKeys_.clear();
+    if (orbitWorld_ && orbitWorld_->controller) {
+        OrbitPodController* controller = orbitWorld_->controller;
+        controller->setAttitudeInput(0.0f, 0.0f, 0.0f);
+        controller->setThrottleInput(false, false);
+        controller->setTranslateInput(0.0f, 0.0f, 0.0f);
+    }
+}
+
+void App::syncOrbitInput() {
+    if (!orbitControlMode_ || !orbitWorld_ || !orbitWorld_->controller) return;
+    auto held = [this](const char* code) { return orbitKeys_.find(code) != orbitKeys_.end(); };
+    OrbitPodController* controller = orbitWorld_->controller;
+    const float pitch = (held("KeyW") ? 1.0f : 0.0f) - (held("KeyS") ? 1.0f : 0.0f);
+    const float yaw = (held("KeyD") ? 1.0f : 0.0f) - (held("KeyA") ? 1.0f : 0.0f);
+    const float roll = (held("KeyE") ? 1.0f : 0.0f) - (held("KeyQ") ? 1.0f : 0.0f);
+    controller->setAttitudeInput(pitch, yaw, roll);
+    controller->setThrottleInput(held("ShiftLeft") || held("ShiftRight"),
+                                 held("ControlLeft") || held("ControlRight"));
+    const float forward = (held("ArrowUp") ? 1.0f : 0.0f) - (held("ArrowDown") ? 1.0f : 0.0f);
+    const float right = (held("ArrowRight") ? 1.0f : 0.0f) - (held("ArrowLeft") ? 1.0f : 0.0f);
+    controller->setTranslateInput(forward, right, 0.0f);
+}
+
+void App::startOrbitControl() {
+    if (!ready_ || !engine_ || !orbitActive() || !orbitWorld_ || !orbitWorld_->controller ||
+        orbitControlMode_ || flightMode_) return;
+    OrbitPodController* controller = orbitWorld_->controller;
+    bindOrbitController();
+    el("orbitBtn").call<void>("blur");
+    cancelTransitionForControl();
+    const CameraPreset* preset = currentPreset_ ? currentPreset_ : presetById("orbit");
+    if (!preset || !presetById(preset->id)) preset = presetById("orbit");
+    rig_ = rigFromPreset(*preset, orbitViewYOffset());
+    // The pod turns prograde and shows its full solar-wing span in control
+    // mode, so pull the camera back to a framing that keeps both wings clear.
+    rig_.dist = std::max(rig_.dist, 26.0f);
+    orbitTargetOffsetY_ = rig_.target.y - controller->altitude();
+    rig_.target.x = 0.0f;
+    rig_.target.z = 0.0f;
+    user_ = UserInput{};
+    hasRig_ = true;
+
+    orbitControlMode_ = true;
+    controller->setActive(true);
+    orbitKeys_.clear();
+    syncOrbitInput();
+    clearTimer(orbitEventTimer_);
+    el("orbitEvent")["classList"].call<void>("remove", std::string("show"));
+    body_["classList"].call<void>("add", std::string("orbit-control-mode"));
+    el("orbitHud").call<void>("setAttribute", std::string("aria-hidden"), std::string("false"));
+    if (paused_) {
+        setPaused(false, true);
+    } else {
+        el("statusText").set("textContent", "Piloting");
+    }
+    val pauseBtn = el("pauseBtn");
+    pauseBtn.call<void>("setAttribute", std::string("aria-label"), paused_ ? std::string("Resume pod") : std::string("Hold pod"));
+    pauseBtn.set("title", paused_ ? std::string("Resume pod (Esc)") : std::string("Hold pod (Esc)"));
+
+    transition_.reset();
+    driftTime_ = 0.0;
+    driftWeight_ = 0.0f;
+    lastOrbitUiMs_ = 0.0;
+    lastOrbitNavballMs_ = 0.0;
+    applyRig(displayRig());
+    updateOrbitUi(emscripten_get_now(), true);
+    showOrbitEvent("ORBITAL CONTROL", "SAS holds prograde \xC2\xB7 SPACE ignites the main engine", "orbit");
+    syncHookFacade();
+}
+
+void App::stopOrbitControl() {
+    if (!orbitControlMode_ || !orbitWorld_ || !orbitWorld_->controller) return;
+    OrbitPodController* controller = orbitWorld_->controller;
+    controller->setActive(false);
+    orbitControlMode_ = false;
+    clearOrbitKeys();
+    clearTimer(orbitEventTimer_);
+    el("orbitEvent")["classList"].call<void>("remove", std::string("show"));
+    body_["classList"].call<void>("remove", std::string("orbit-control-mode"));
+    el("orbitHud").call<void>("setAttribute", std::string("aria-hidden"), std::string("true"));
+    if (paused_) setPaused(false, true);
+    el("statusText").set("textContent", "Live");
+    val pauseBtn = el("pauseBtn");
+    pauseBtn.call<void>("setAttribute", std::string("aria-label"), std::string("Hold the scene"));
+    pauseBtn.set("title", std::string("Hold / resume scene time (Space)"));
+
+    const CameraPreset* preset = currentPreset_;
+    if (!preset || !presetById(preset->id)) preset = presetById("orbit");
+    if (preset) {
+        applyPresetToInterface(preset, false);
+        rig_ = rigFromPreset(*preset, orbitViewYOffset());
+        hasRig_ = true;
+        transition_.reset();
+        driftTime_ = 0.0;
+        driftWeight_ = autoCamera_ ? 1.0f : 0.0f;
+        user_ = UserInput{};
+        applyRig(displayRig());
+    }
+    updateTelemetry(true);
+    syncHookFacade();
+}
+
+void App::showOrbitEvent(const std::string& title, const std::string& detail, const std::string& type) {
+    val event = el("orbitEvent");
+    if (event.isNull() || event.isUndefined()) return;
+    el("orbitEventTitle").set("textContent", title);
+    el("orbitEventDetail").set("textContent", detail);
+    event["dataset"].set("type", type);
+    event["classList"].call<void>("add", std::string("show"));
+    clearTimer(orbitEventTimer_);
+    orbitEventTimer_ = emscripten_set_timeout(orbitEventTimerCb, 2800, this);
+}
+
+void App::handleOrbitEvent(const OrbitEvent& ev) {
+    if (ev.type == "sas" || ev.type == "rcs") return;
+    showOrbitEvent(ev.title, ev.detail, ev.type);
+}
+
+void App::updateOrbitUi(double now, bool force) {
+    if (!orbitControlMode_ || !orbitWorld_ || !orbitWorld_->controller) return;
+    OrbitPodController* controller = orbitWorld_->controller;
+    const bool updateText = force || now - lastOrbitUiMs_ >= 70.0;
+    const bool updateBall = force || now - lastOrbitNavballMs_ >= 28.0;
+    if (!updateText && !updateBall) return;
+
+    if (updateText) {
+        lastOrbitUiMs_ = now;
+        const float throttle = controller->throttle();
+        const float propFraction = controller->propellantFraction();
+        const float warp = controller->timeWarp();
+        const float speed = controller->speed();
+        const bool bound = controller->orbitBound();
+        const bool burning = controller->engineOn() && throttle > 0.002f && controller->propellant() > 0.0f;
+        const std::string phase = burning ? std::string("BURN") : (warp > 1.001f ? std::string("WARP") : std::string("COAST"));
+
+        el("orbitClock").set("textContent", "T+" + formatClock(controller->missionTime()));
+        val phaseEl = el("orbitPhase");
+        phaseEl.set("textContent", phase);
+        phaseEl["dataset"].set("phase", phase);
+        el("orbitAlt").set("textContent", formatAlt(controller->altitude()));
+        el("orbitVelocity").set("textContent", formatSpeed(speed));
+        el("orbitSpeed").set("textContent", formatSpeed(speed));
+        el("orbitApo").set("textContent", bound ? formatAlt(controller->apoapsisAltitude()) : std::string("ESCAPE"));
+        el("orbitPeri").set("textContent", bound ? formatAlt(controller->periapsisAltitude()) : std::string("\xE2\x80\x94"));
+        el("orbitPeriod").set("textContent", bound ? formatClock(controller->orbitalPeriod()) : std::string("\xE2\x80\x94"));
+        el("orbitMass").set("textContent", jsFixed(static_cast<double>(controller->mass()) / 1000.0, 2) + " t");
+        el("orbitPropellant").set("textContent", std::to_string(jsRoundLong(controller->propellant())) + " kg");
+        el("orbitPropellantPct").set("textContent", std::to_string(jsRoundLong(propFraction * 100.0f)) + "%");
+        el("orbitFuelFill")["style"].set("width", jsFixed(static_cast<double>(propFraction) * 100.0, 1) + "%");
+        el("orbitWarp").set("textContent",
+            std::string("WARP \xC3\x97") + std::to_string(jsRoundLong(warp)));
+        el("orbitThrottleFill")["style"].set("height", jsFixed(static_cast<double>(throttle) * 100.0, 1) + "%");
+        el("orbitThrottleValue").set("textContent", std::to_string(jsRoundLong(static_cast<double>(throttle) * 100.0)) + "%");
+
+        const FlightAttitude attitude = controller->attitudeInfo();
+        el("orbitHeading").set("textContent", attitude.hasHeading
+            ? formatHeading(true, attitude.headingDeg) : std::string("\xE2\x80\x94"));
+        el("orbitPitch").set("textContent", formatSigned(attitude.pitchDeg) + "\xC2\xB0");
+        el("orbitSas").set("textContent", controller->sasOn() ? std::string("ON") : std::string("OFF"));
+        el("orbitRcs").set("textContent", controller->rcsOn() ? std::string("ON") : std::string("OFF"));
+        el("orbitSas")["classList"].call<void>("toggle", std::string("is-on"), controller->sasOn());
+        el("orbitRcs")["classList"].call<void>("toggle", std::string("is-on"), controller->rcsOn());
+        el("orbitSasMode").set("textContent", std::string(controller->sasModeLabel()));
+
+        el("orbitEngineAction").set("textContent",
+            burning ? std::string("ENGINE BURN") : (controller->engineOn() ? std::string("ENGINE ARMED") : std::string("ENGINE OFF")));
+        el("orbitEngineHint").set("textContent", controller->engineOn()
+            ? std::string("SPACE \xC2\xB7 CUT ENGINE") : std::string("SPACE \xC2\xB7 IGNITE"));
+        el("orbitBurnLabel").set("textContent", controller->engineOn() ? std::string("CUT") : std::string("IGNITE"));
+        el("orbitBurnBtn")["classList"].call<void>("toggle", std::string("is-burning"), burning);
+        const float thrust = controller->thrustAcceleration();
+        el("orbitThrustG").set("textContent", jsFixed(thrust, 2));
+        el("orbitThrustFill")["style"].set("height",
+            jsFixed(clampf(thrust / 0.8f, 0.0f, 1.0f) * 100.0f, 1) + "%");
+    }
+
+    if (updateBall && orbitNavball_) {
+        lastOrbitNavballMs_ = now;
+        drawNavball(*orbitNavball_, controller->navballState());
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -1365,6 +1621,13 @@ void App::onEngineFrame(float dt) {
     }
     if (flightMode_ && flight_) {
         updateFlightUi(emscripten_get_now(), false);
+        syncHookFacade();
+        return;
+    }
+    if (orbitControlMode_ && orbitWorld_ && orbitWorld_->controller) {
+        rig_.target.y = orbitWorld_->controller->altitude() + orbitTargetOffsetY_;
+        applyRig(displayRig());
+        updateOrbitUi(emscripten_get_now(), false);
         syncHookFacade();
         return;
     }
@@ -1473,6 +1736,8 @@ void App::bootStart() {
     const std::optional<std::string> urlScene = paramGet(params_, "scene");
     sceneId_ = (urlScene && *urlScene == "orbit") ? "orbit" : "meridian";
     bootSceneId_ = sceneId_;
+    el("loaderKicker").set("textContent", bootSceneId_ == "orbit"
+        ? std::string("Rocket Pod \xC2\xB7 Earth Orbit") : std::string("Meridian Launch Complex"));
 
     // Initial settings: URL wins, then saved preferences, then sensible defaults.
     const std::optional<std::string> urlPreset = paramGet(params_, "preset");
@@ -1509,7 +1774,35 @@ void App::bootStart() {
     refreshSceneUi();
 
     setLoader("Awakening the renderer", 7);
-    nextFrame([this]() { this->bootCheckGpuAndInit(); });
+    if (bootSceneId_ == "orbit") {
+        // The orbit scene paints the Earth from real satellite maps. Give the
+        // page's image preload a moment to finish before building its textures.
+        setLoader("Fetching Earth imagery", 12);
+        earthAssetTicks_ = 0;
+        awaitEarthAssetsThenBoot();
+    } else {
+        nextFrame([this]() { this->bootCheckGpuAndInit(); });
+    }
+}
+
+bool App::earthAssetsReady() {
+    return EM_ASM_INT({
+        try {
+            return (window.__earthAssets && window.__earthAssets.ready) ? 1 : 0;
+        } catch (_) {
+            return 1;
+        }
+    }) != 0;
+}
+
+void App::awaitEarthAssetsThenBoot() {
+    earthAssetTimer_ = 0;
+    if (earthAssetsReady() || earthAssetTicks_ >= 200) {
+        nextFrame([this]() { this->bootCheckGpuAndInit(); });
+        return;
+    }
+    earthAssetTicks_++;
+    earthAssetTimer_ = emscripten_set_timeout(assetPollCb, 40, this);
 }
 
 void App::bootCheckGpuAndInit() {
@@ -1554,6 +1847,7 @@ void App::buildSceneStep() {
             showError("Could not build the Rocket Pod in Orbit scene.");
             return;
         }
+        bindOrbitController();
         scene_ = orbitWorld_->scene;
         setLoader("Rolling out the rocket pod", 72);
         nextFrame([this]() { this->fuelStep(); });
@@ -1584,7 +1878,7 @@ void App::setSceneStep() {
 void App::finalizeBootStep() {
     if (qualityName_ != "high") engine_->setQuality(qualityName_);
     currentPreset_ = presetById(bootPresetId_);
-    rig_ = rigFromPreset(*currentPreset_);
+    rig_ = rigFromPreset(*currentPreset_, orbitViewYOffset());
     hasRig_ = true;
     transition_.reset();
     driftTime_ = 0.0;
@@ -1595,7 +1889,7 @@ void App::finalizeBootStep() {
     if (paused_) engine_->setPaused(true);
     engine_->start();
 
-    setLoader(bootSceneId_ == "orbit" ? "First light over Nerid" : "First light over Meridian", 98);
+    setLoader(bootSceneId_ == "orbit" ? "First light over Earth" : "First light over Meridian", 98);
     // Two presented frames make sure the first visible image behind the loader is real.
     postStartFrames();
 }
@@ -1846,6 +2140,7 @@ void App::createHook() {
     h.set("engine", engineObj);
     h.set("setSceneTime", val::module_property("pookooAppSetSceneTime"));
     createFlightFacade(h);
+    createOrbitFacade(h);
 
     val::global("window").set("__pookoo", h);
     hook_ = h;
@@ -1921,6 +2216,84 @@ void App::createFlightFacade(val hook) {
     hookFlightFlags_ = flags;
 }
 
+void App::createOrbitFacade(val hook) {
+    val orb = val::object();
+    orb.set("active", false);
+    orb.set("altitude", ORBIT_ALTITUDE);
+    orb.set("speed", 0.0);
+    orb.set("apoapsis", ORBIT_ALTITUDE);
+    orb.set("periapsis", ORBIT_ALTITUDE);
+    orb.set("period", 0.0);
+    orb.set("bound", true);
+    orb.set("engineOn", false);
+    orb.set("throttle", 1.0);
+    orb.set("propellant", 0.0);
+    orb.set("propellantFraction", 0.0);
+    orb.set("mass", 0.0);
+    orb.set("sasOn", true);
+    orb.set("sasMode", 1);
+    orb.set("sasModeLabel", std::string("PROGRADE"));
+    orb.set("rcsOn", false);
+    orb.set("timeWarp", 1.0);
+    orb.set("missionTime", 0.0);
+    orb.set("engineThrust", 0.0);
+    orb.set("q", quatVal(Quat{}));
+    orb.set("nose", vecVal(Vec3{0.0f, 1.0f, 0.0f}));
+    hook.set("orbit", orb);
+    hookOrbit_ = orb;
+}
+
+void App::syncOrbitFacade() {
+    if (!hookCreated_ || hookOrbit_.isNull() || hookOrbit_.isUndefined()) return;
+    OrbitPodController* controller = orbitWorld_ ? orbitWorld_->controller : nullptr;
+    if (!controller) {
+        hookOrbit_.set("active", false);
+        hookOrbit_.set("altitude", ORBIT_ALTITUDE);
+        hookOrbit_.set("speed", 0.0);
+        hookOrbit_.set("apoapsis", ORBIT_ALTITUDE);
+        hookOrbit_.set("periapsis", ORBIT_ALTITUDE);
+        hookOrbit_.set("period", 0.0);
+        hookOrbit_.set("bound", true);
+        hookOrbit_.set("engineOn", false);
+        hookOrbit_.set("throttle", 1.0);
+        hookOrbit_.set("propellant", 0.0);
+        hookOrbit_.set("propellantFraction", 0.0);
+        hookOrbit_.set("mass", 0.0);
+        hookOrbit_.set("sasOn", true);
+        hookOrbit_.set("sasMode", 1);
+        hookOrbit_.set("sasModeLabel", std::string("PROGRADE"));
+        hookOrbit_.set("rcsOn", false);
+        hookOrbit_.set("timeWarp", 1.0);
+        hookOrbit_.set("missionTime", 0.0);
+        hookOrbit_.set("engineThrust", 0.0);
+        hookOrbit_.set("q", quatVal(Quat{}));
+        hookOrbit_.set("nose", vecVal(Vec3{0.0f, 1.0f, 0.0f}));
+        return;
+    }
+    hookOrbit_.set("active", orbitControlMode_);
+    hookOrbit_.set("altitude", controller->altitude());
+    hookOrbit_.set("speed", controller->speed());
+    hookOrbit_.set("apoapsis", controller->apoapsisAltitude());
+    hookOrbit_.set("periapsis", controller->periapsisAltitude());
+    hookOrbit_.set("period", controller->orbitalPeriod());
+    hookOrbit_.set("bound", controller->orbitBound());
+    hookOrbit_.set("engineOn", controller->engineOn());
+    hookOrbit_.set("throttle", controller->throttle());
+    hookOrbit_.set("propellant", controller->propellant());
+    hookOrbit_.set("propellantFraction", controller->propellantFraction());
+    hookOrbit_.set("mass", controller->mass());
+    hookOrbit_.set("sasOn", controller->sasOn());
+    hookOrbit_.set("sasMode", controller->sasMode());
+    hookOrbit_.set("sasModeLabel", std::string(controller->sasModeLabel()));
+    hookOrbit_.set("rcsOn", controller->rcsOn());
+    hookOrbit_.set("timeWarp", controller->timeWarp());
+    hookOrbit_.set("missionTime", controller->missionTime());
+    hookOrbit_.set("engineThrust", controller->thrustAcceleration());
+    const Quat q = controller->orientation();
+    hookOrbit_.set("q", quatVal(q));
+    hookOrbit_.set("nose", vecVal(quatRotate(q, Vec3{0.0f, 1.0f, 0.0f})));
+}
+
 void App::syncHookFacade() {
     if (!hookCreated_) return;
     hook_.set("sceneId", sceneId_);
@@ -1981,6 +2354,7 @@ void App::syncHookFacade() {
         hookFlightFlags_.set("space", flight_->spaceFlag());
         hookFlightFlags_.set("crash", flight_->crashFlag());
     }
+    syncOrbitFacade();
 }
 
 void App::debugFlightUpdate(double dt, double time) {
@@ -2054,6 +2428,9 @@ void App::wireUi() {
     bind("#flightAbort", CLICK_ABORT);
     bind("#continueFlightBtn", CLICK_CONTINUE);
     bind("#resultPadBtn", CLICK_PAD);
+    bind("#orbitBtn", CLICK_ORBIT_PILOT);
+    bind("#orbitExitBtn", CLICK_ORBIT_EXIT);
+    bind("#orbitBurnBtn", CLICK_ORBIT_BURN);
 
     emscripten_set_mousedown_callback("#stage", this, true, mouseDownCb);
     emscripten_set_mousemove_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, this, false, mouseMoveCb);
@@ -2093,6 +2470,13 @@ void flightEventTimerCb(void* userData) {
     app->el("flightEvent")["classList"].call<void>("remove", std::string("show"));
 }
 
+void orbitEventTimerCb(void* userData) {
+    App* app = static_cast<App*>(userData);
+    if (!app) return;
+    app->orbitEventTimer_ = 0;
+    app->el("orbitEvent")["classList"].call<void>("remove", std::string("show"));
+}
+
 void loaderHideTimerCb(void* userData) {
     App* app = static_cast<App*>(userData);
     if (!app) return;
@@ -2105,6 +2489,12 @@ void bootTimerCb(void* userData) {
     if (!app) return;
     app->bootTimer_ = 0;
     app->finishBoot();
+}
+
+void assetPollCb(void* userData) {
+    App* app = static_cast<App*>(userData);
+    if (!app) return;
+    app->awaitEarthAssetsThenBoot();
 }
 
 // ---------------------------------------------------------------------------
@@ -2170,6 +2560,20 @@ bool buttonClickCb(int, const EmscriptenMouseEvent*, void* userData) {
         case CLICK_PAD:
             app->el("resultPadBtn").call<void>("blur");
             app->resetFlightMode();
+            break;
+        case CLICK_ORBIT_PILOT:
+            app->el("orbitBtn").call<void>("blur");
+            app->startOrbitControl();
+            break;
+        case CLICK_ORBIT_EXIT:
+            app->el("orbitExitBtn").call<void>("blur");
+            app->stopOrbitControl();
+            break;
+        case CLICK_ORBIT_BURN:
+            if (app->orbitWorld_ && app->orbitWorld_->controller) {
+                app->orbitWorld_->controller->toggleEngine();
+            }
+            app->el("orbitBurnBtn").call<void>("blur");
             break;
     }
     app->syncHookFacade();
@@ -2278,6 +2682,32 @@ bool keyDownCb(int, const EmscriptenKeyboardEvent* event, void* userData) {
         return false;
     }
 
+    if (app->orbitControlMode_ && app->orbitWorld_ && app->orbitWorld_->controller) {
+        OrbitPodController* controller = app->orbitWorld_->controller;
+        if (isOrbitHeldKey(code)) {
+            app->orbitKeys_.insert(code);
+            app->syncOrbitInput();
+            app->syncHookFacade();
+            return true;
+        }
+        if (!event->repeat && isOrbitDiscreteKey(code)) {
+            if (code == "Space") controller->toggleEngine();
+            else if (code == "KeyT") controller->toggleSas();
+            else if (code == "KeyF") controller->cycleSasMode();
+            else if (code == "KeyR") controller->toggleRcs();
+            else if (code == "KeyZ") controller->setThrottle(1.0f);
+            else if (code == "KeyX") controller->setThrottle(0.0f);
+            else if (code == "Comma") controller->stepTimeWarp(-1);
+            else if (code == "Period") controller->stepTimeWarp(1);
+            else if (code == "Backspace") controller->resetOrbit();
+            else if (code == "Escape") app->setPaused(!app->paused_, false);
+            else if (code == "KeyH") app->setHudHidden(!app->bodyHas("hud-hidden"));
+        }
+        app->syncHookFacade();
+        if (isOrbitHeldKey(code) || isOrbitDiscreteKey(code)) return true;
+        return false;
+    }
+
     if (event->ctrlKey || event->metaKey || event->altKey) return false;
     if (code == "Space") {
         if (app->activeElementClosest("button, a")) return false;
@@ -2302,12 +2732,21 @@ bool keyDownCb(int, const EmscriptenKeyboardEvent* event, void* userData) {
 
 bool keyUpCb(int, const EmscriptenKeyboardEvent* event, void* userData) {
     App* app = static_cast<App*>(userData);
-    if (!app || !event || !app->flightMode_) return false;
+    if (!app || !event) return false;
     const std::string code(event->code);
-    if (app->flightKeys_.erase(code) > 0) {
-        app->syncFlightInput();
-        app->syncHookFacade();
-        if (isFlightHeldKey(code)) return true;
+    if (app->flightMode_) {
+        if (app->flightKeys_.erase(code) > 0) {
+            app->syncFlightInput();
+            app->syncHookFacade();
+            if (isFlightHeldKey(code)) return true;
+        }
+    }
+    if (app->orbitControlMode_) {
+        if (app->orbitKeys_.erase(code) > 0) {
+            app->syncOrbitInput();
+            app->syncHookFacade();
+            if (isOrbitHeldKey(code)) return true;
+        }
     }
     return false;
 }
@@ -2318,6 +2757,10 @@ bool blurCb(int, const EmscriptenFocusEvent*, void* userData) {
     if (!app->flightKeys_.empty()) {
         app->flightKeys_.clear();
         app->syncFlightInput();
+    }
+    if (!app->orbitKeys_.empty()) {
+        app->orbitKeys_.clear();
+        app->syncOrbitInput();
     }
     return false;
 }

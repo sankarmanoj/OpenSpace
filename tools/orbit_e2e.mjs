@@ -93,6 +93,13 @@ async function main() {
     await send('Input.dispatchKeyEvent', { type: 'keyDown', key: keyName, code, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk });
     await send('Input.dispatchKeyEvent', { type: 'keyUp', key: keyName, code, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk });
   };
+  // Orbit-control keys are dispatched as DOM KeyboardEvents. Raw CDP key
+  // events can suspend requestAnimationFrame in headless Chrome here, which
+  // would freeze the orbit simulation between keydown and keyup.
+  const domKey = async (keyName, code) => {
+    await evaluate(`window.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(keyName)}, code: ${JSON.stringify(code)}, bubbles: true, cancelable: true }))`);
+    await evaluate(`window.dispatchEvent(new KeyboardEvent('keyup', { key: ${JSON.stringify(keyName)}, code: ${JSON.stringify(code)}, bubbles: true, cancelable: true }))`);
+  };
   const sceneState = () => evaluate(`(() => {
     const p = window.__pookoo; const title = document.getElementById('sceneTitle');
     const activeScene = document.querySelector('.scene-option.is-on');
@@ -108,6 +115,7 @@ async function main() {
       documentTitle: document.title,
       pageTitle: document.title,
       launchVisible: getComputedStyle(document.getElementById('launchBtn')).display !== 'none',
+      pilotVisible: getComputedStyle(document.getElementById('orbitBtn')).display !== 'none',
       orbitTabsVisible: getComputedStyle(orbitTabs).display !== 'none',
       cameraTabsVisible: getComputedStyle(cameraTabs).display !== 'none',
       orbitTabs: [...orbitTabs.querySelectorAll('.orbit-tab')].filter((b) => getComputedStyle(b).display !== 'none').map((b) => b.dataset.preset),
@@ -146,13 +154,14 @@ async function main() {
     check('orbit scene is selected in the top bar', orbit.activeScene === 'orbit');
     check('orbit hero camera is active', orbit.preset === 'orbit', orbit.preset);
     check('scene card follows the orbit preset', orbit.title === 'Rocket Pod in Orbit', orbit.title);
-    check('brand and document title follow the scene', orbit.brand === 'Rocket Pod · Nerid Orbit' && /Rocket Pod in Orbit/.test(orbit.documentTitle), orbit.documentTitle);
+    check('brand and document title follow the scene', orbit.brand === 'Rocket Pod · Earth Orbit' && /Rocket Pod in Orbit/.test(orbit.documentTitle), orbit.documentTitle);
     check('Meridian launch entry retires in orbit', !orbit.launchVisible);
+    check('orbit exposes the Pilot RP-01 entry', orbit.pilotVisible);
     check('orbit camera tabs replace Meridian tabs', orbit.orbitTabsVisible && !orbit.cameraTabsVisible);
     check('five orbit presets exist in order', orbit.orbitTabs.join(',') === 'orbit,limb,pod,planet,terminator', orbit.orbitTabs.join(','));
     check('orbit hook presets mirror the scene', orbit.presets.join(',') === 'orbit,limb,pod,planet,terminator', orbit.presets.join(','));
     check('orbit body class is applied', orbit.sceneClass);
-    check('orbit hero camera sits above Nerid', Math.abs(orbit.camera.position[1] - 120008.65) < 2.0, orbit.camera.position.map((v) => +v.toFixed(1)).join(','));
+    check('orbit hero camera sits above Earth', Math.abs(orbit.camera.position[1] - 40008.65) < 2.0, orbit.camera.position.map((v) => +v.toFixed(1)).join(','));
     check('renderer reports no console errors after switching', pageErrors.length === 0, pageErrors.slice(0, 2).join(' | '));
 
     // --- Orbit camera presets via real click and keyboard -------------------
@@ -165,7 +174,11 @@ async function main() {
     check('active orbit tab updates', limb.activeOrbitTab === 'limb');
     check('orbit tab blur leaves the keyboard shortcuts active', await evaluate('document.activeElement === document.body || document.activeElement === null'));
 
-    await key('3', 'Digit3', 51);
+    // Use a synthetic DOM key event here: headless Chrome can suspend rAF in
+    // this environment after a raw CDP key event, which would freeze the
+    // camera transition and the later pointer tests. The app's window keydown
+    // handler receives the synthetic event exactly like a real key press.
+    await evaluate(`window.dispatchEvent(new KeyboardEvent('keydown', { key: '3', code: 'Digit3', bubbles: true, cancelable: true }))`);
     await waitFor('window.__pookoo.getCamera().preset === "pod"', 6000);
     await sleep(1900);
     const pod = await sceneState();
@@ -202,6 +215,138 @@ async function main() {
     const podPreset = await evaluate('window.__pookoo.presets.find((p) => p.id === "pod").position');
     const recentred = Math.hypot(reset.camera.position[0] - podPreset[0], reset.camera.position[1] - podPreset[1], reset.camera.position[2] - podPreset[2]);
     check('double-click recentres the orbit camera on the pod framing', reset.preset === 'pod' && recentred < 0.2, recentred.toFixed(3) + ' m from the Pod preset');
+
+    // --- Manual orbit control ----------------------------------------------
+    await clickSelector('#orbitBtn');
+    const entered = await waitFor('!!(window.__pookoo.orbit && window.__pookoo.orbit.active) && document.body.classList.contains("orbit-control-mode")', 6000);
+    check('Pilot RP-01 enters manual orbit control', entered);
+    await sleep(800);
+    const control = await evaluate(`(() => {
+      const p = window.__pookoo;
+      const hud = document.getElementById('orbitHud');
+      const hs = getComputedStyle(hud);
+      const cam = p.getCamera();
+      return {
+        hudVisible: hs.visibility === 'visible' && parseFloat(hs.opacity) > 0.9,
+        hudAria: hud.getAttribute('aria-hidden'),
+        sceneCard: getComputedStyle(document.getElementById('sceneCard')).display,
+        dock: getComputedStyle(document.querySelector('.dock')).display,
+        sceneSwitch: getComputedStyle(document.getElementById('sceneSwitch')).display,
+        brand: getComputedStyle(document.querySelector('.brand')).display,
+        cameraDistance: Math.hypot(cam.position[0] - cam.target[0], cam.position[1] - cam.target[1], cam.position[2] - cam.target[2]),
+        status: document.getElementById('statusText').textContent,
+        state: JSON.parse(JSON.stringify(p.orbit)),
+      };
+    })()`);
+    check('orbit HUD replaces the scene card, dock and scene switch', control.hudVisible && control.hudAria === 'false' && control.sceneCard === 'none' && control.dock === 'none' && control.sceneSwitch === 'none');
+    check('orbit control hides the top-bar brand', control.brand === 'none');
+    check('orbit control starts in a full-fuel 40 km prograde hold', control.state.active && Math.abs(control.state.altitude - 40000) < 40 && control.state.sasOn && control.state.sasMode === 1 && !control.state.engineOn && control.state.throttle === 1 && control.state.propellant > 429.9 && control.state.timeWarp === 1, 'alt ' + control.state.altitude.toFixed(0) + ' m');
+    check('control camera pulls back to keep both solar wings clear', control.cameraDistance > 25.0, control.cameraDistance.toFixed(2) + ' m');
+    check('status pill reports piloting', control.status === 'Piloting', control.status);
+
+    const aligned = await waitFor('window.__pookoo.orbit.nose[0] > 0.995', 6000);
+    const alignState = await evaluate('window.__pookoo.orbit');
+    check('SAS aligns RP-01 with prograde', aligned, 'nose.x ' + alignState.nose[0].toFixed(3));
+
+    const preBurn = await evaluate('window.__pookoo.orbit');
+    await clickSelector('#orbitBurnBtn');
+    await sleep(1300);
+    const burning = await evaluate('window.__pookoo.orbit');
+    const burnHud = await evaluate(`({ action: document.getElementById('orbitEngineAction').textContent, phase: document.getElementById('orbitPhase').textContent, label: document.getElementById('orbitBurnLabel').textContent })`);
+    check('main-engine HUD button ignites RP-01', burning.engineOn && burning.engineThrust > 0.5, 'thrust ' + burning.engineThrust.toFixed(2) + ' m/s2');
+    check('the burn raises apoapsis and spends propellant', burning.apoapsis > preBurn.apoapsis + 200 && burning.propellant < preBurn.propellant - 1, 'apo ' + preBurn.apoapsis.toFixed(0) + ' -> ' + burning.apoapsis.toFixed(0) + ' m');
+    check('orbit HUD shows the burn state', burnHud.action === 'ENGINE BURN' && burnHud.phase === 'BURN' && burnHud.label === 'CUT', burnHud.action + ' / ' + burnHud.phase);
+    await domKey('.', 'Period');
+    await sleep(200);
+    check('time warp refuses to start while the engine burns', await evaluate('window.__pookoo.orbit.timeWarp === 1'));
+
+    await clickSelector('#orbitBurnBtn');
+    await sleep(450);
+    const cutA = await evaluate('window.__pookoo.orbit');
+    await sleep(450);
+    const cutB = await evaluate('window.__pookoo.orbit');
+    check('engine cutoff ends thrust and propellant flow', !cutA.engineOn && cutA.engineThrust === 0 && Math.abs(cutB.propellant - cutA.propellant) < 0.05);
+
+    await domKey('r', 'KeyR');
+    await sleep(150);
+    check('R arms the RCS', await evaluate('window.__pookoo.orbit.rcsOn === true'));
+    const rcsBefore = await evaluate('window.__pookoo.orbit');
+    await evaluate(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', code: 'ArrowUp', bubbles: true, cancelable: true }))`);
+    await sleep(650);
+    await evaluate(`window.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowUp', code: 'ArrowUp', bubbles: true, cancelable: true }))`);
+    await sleep(250);
+    const rcsAfter = await evaluate('window.__pookoo.orbit');
+    const rcsShift = Math.abs(rcsAfter.apoapsis - rcsBefore.apoapsis) + Math.abs(rcsAfter.periapsis - rcsBefore.periapsis);
+    check('RCS translation nudges the orbit', rcsShift > 5, rcsShift.toFixed(1) + ' m');
+
+    await domKey('t', 'KeyT');
+    await sleep(200);
+    check('T disarms SAS', await evaluate('window.__pookoo.orbit.sasOn === false'));
+    const swipe = await evaluate(`(async () => {
+      const down = () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'w', code: 'KeyW', bubbles: true, cancelable: true }));
+      const up = () => window.dispatchEvent(new KeyboardEvent('keyup', { key: 'w', code: 'KeyW', bubbles: true, cancelable: true }));
+      const before = window.__pookoo.orbit.q;
+      down();
+      await new Promise((r) => setTimeout(r, 900));
+      up();
+      await new Promise((r) => setTimeout(r, 250));
+      const after = window.__pookoo.orbit.q;
+      const dot = Math.abs(before[0] * after[0] + before[1] * after[1] + before[2] * after[2] + before[3] * after[3]);
+      return { dot };
+    })()`);
+    check('manual attitude keys pitch the pod with SAS off', swipe.dot < 0.999, 'q dot ' + swipe.dot.toFixed(5));
+    await domKey('f', 'KeyF');
+    await sleep(250);
+    const sasCycle = await evaluate('window.__pookoo.orbit');
+    check('F cycles SAS mode and re-arms SAS', sasCycle.sasOn && sasCycle.sasMode === 2, 'mode ' + sasCycle.sasMode + ' ' + sasCycle.sasModeLabel);
+
+    await domKey('.', 'Period');
+    await sleep(300);
+    const warp = await evaluate('window.__pookoo.orbit');
+    check('Period steps time warp to x5', warp.timeWarp === 5, 'x' + warp.timeWarp);
+    const warpStart = warp.missionTime;
+    await sleep(700);
+    const warpAfter = await evaluate('window.__pookoo.orbit');
+    check('time warp accelerates orbital time', warpAfter.missionTime - warpStart > 1.5, (warpAfter.missionTime - warpStart).toFixed(2) + ' s');
+    await domKey(',', 'Comma');
+    await sleep(200);
+    check('Comma steps time warp back down', await evaluate('window.__pookoo.orbit.timeWarp === 1'));
+
+    await domKey('Backspace', 'Backspace');
+    await sleep(350);
+    const resetOrbit = await evaluate('window.__pookoo.orbit');
+    check('Backspace resets to a circular 40 km orbit with full propellant', Math.abs(resetOrbit.altitude - 40000) < 30 && resetOrbit.propellant > 429.9 && resetOrbit.timeWarp === 1 && !resetOrbit.engineOn && resetOrbit.sasOn && resetOrbit.sasMode === 1, 'alt ' + resetOrbit.altitude.toFixed(0) + ' m');
+
+    await clickSelector('#orbitExitBtn');
+    const exited = await waitFor('!window.__pookoo.orbit.active && !document.body.classList.contains("orbit-control-mode")', 5000);
+    check('Exit orbit control returns to the camera view', exited);
+    await sleep(800);
+    const afterControl = await evaluate(`(() => {
+      const p = window.__pookoo;
+      const cam = p.getCamera();
+      const hud = document.getElementById('orbitHud');
+      const orbitTabs = document.getElementById('orbitTabs');
+      return {
+        hudHidden: getComputedStyle(hud).visibility === 'hidden' && hud.getAttribute('aria-hidden') === 'true',
+        sceneCard: getComputedStyle(document.getElementById('sceneCard')).display,
+        dock: getComputedStyle(document.querySelector('.dock')).display,
+        sceneSwitch: getComputedStyle(document.getElementById('sceneSwitch')).display,
+        orbitTabsVisible: getComputedStyle(orbitTabs).display !== 'none',
+        pilotVisible: getComputedStyle(document.getElementById('orbitBtn')).display !== 'none',
+        status: document.getElementById('statusText').textContent,
+        title: document.getElementById('sceneTitle').textContent,
+        preset: cam.preset,
+        camera: cam,
+      };
+    })()`);
+    check('orbit HUD retires and the scene card, dock and scene switch return', afterControl.hudHidden && afterControl.sceneCard !== 'none' && afterControl.dock !== 'none' && afterControl.sceneSwitch !== 'none');
+    check('orbit camera tabs and the Pilot entry return', afterControl.orbitTabsVisible && afterControl.pilotVisible);
+    check('status pill returns to live', afterControl.status === 'Live', afterControl.status);
+    check('camera returns to the Pod framing after control', afterControl.preset === 'pod' && afterControl.title === 'Rocket Pod RP-01', afterControl.preset + ' / ' + afterControl.title);
+    const podAgain = await evaluate('window.__pookoo.presets.find((p) => p.id === "pod").position');
+    const restored = Math.hypot(afterControl.camera.position[0] - podAgain[0], afterControl.camera.position[1] - podAgain[1], afterControl.camera.position[2] - podAgain[2]);
+    check('camera position matches the restored Pod preset', restored < 0.3, restored.toFixed(3) + ' m');
+    check('renderer reports no console errors after orbit control', pageErrors.length === 0, pageErrors.slice(0, 2).join(' | '));
 
     // --- Back to Meridian ---------------------------------------------------
     await clickSelector('#sceneSwitch [data-scene="meridian"]');

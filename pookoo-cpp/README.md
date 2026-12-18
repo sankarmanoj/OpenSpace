@@ -1,11 +1,14 @@
 # Pookoo C++ — the Long Ascent engine and game
 
 This folder is a C++20 port of the Pookoo WebGPU engine and of the Long Ascent:
-Meridian Launch Complex game. Everything that runs the game — renderer, scene,
-procedural geometry, materials, textures, the Meridian world, flight simulation,
-camera rig, HUD updates, input handling and the page lifecycle — is C++ compiled to
-WebAssembly with Emscripten. The browser page only loads the generated wasm module
-(Emscripten's loader JS) plus the existing HTML/CSS shell.
+Meridian Launch Complex and Rocket Pod in Orbit scenes. Everything that runs the
+game — renderer, scenes, procedural geometry, materials, procedural textures, the
+Meridian world, the orbit pod and planet, flight simulation, camera rig, HUD
+updates, input handling and the page lifecycle — is C++ compiled to WebAssembly
+with Emscripten. The browser page only loads the generated wasm module
+(Emscripten's loader JS) plus the existing HTML/CSS shell. The orbit scene reads
+three credited Earth maps from `web/assets/earth/` via canvases prepared by the
+page preload script; those are the only external image assets.
 
 ```text
 pookoo-cpp/
@@ -22,14 +25,18 @@ pookoo-cpp/
   scripts/embed_shaders.py resolves //#include and emits src/shader_sources.hpp
   game/include/longascent/ game headers
     meridian.hpp           Meridian Launch Complex world handles/constants
+    orbit.hpp              Rocket Pod in Orbit world handles, altitude and presets
     flight.hpp             rocket flight controller, HUD data and navball
   game/src/                game implementation
     meridian.cpp           procedural world: terrain, pad, rocket, tower, buildings,
                            signage, vegetation, particles, planet and camera presets
+    orbit.cpp              low-orbit scene: real-imagery Earth material setup, spinning
+                           globe, procedural RP-01 pod, lighting/cameras and the
+                           manual orbit controller (SAS, engine, RCS, time warp)
     flight.cpp             flight dynamics, staging, SAS/RCS, ballistic apex, events,
                            navball drawing
-    app.cpp                main(), boot, DOM/HUD, camera rig, input, space-profile
-                           chart and the window.__pookoo test facade
+    app.cpp                main(), boot, scene switching, Earth-map boot wait, DOM/HUD,
+                           camera rig, input, space-profile chart and test facade
   tests/geometry_audit.cpp primitive winding/normal regression audit
   build.sh                 Emscripten build
 ```
@@ -58,13 +65,14 @@ wasm page over the Chrome DevTools Protocol:
 ```bash
 ./serve.sh 8080 &
 node tools/long_ascent_e2e.mjs http://127.0.0.1:8080/   # explore-mode UI / camera checks
+node tools/orbit_e2e.mjs http://127.0.0.1:8080/         # orbit scene switch, cameras, control, deep link
 node tools/launch_e2e.mjs http://127.0.0.1:8080/        # launch, flight, staging, ascent
 node tools/geometry_audit.mjs                           # native C++ geometry audit
 ```
 
 The window hook exposes a facade over the live C++ state (engine telemetry,
 camera, scene time/sky/camera/userData mirrors, flight state and the same
-`setPreset`/`setQuality`/`startFlight` helpers as the original shell) so the
+`setPreset`/`setScene`/`setQuality`/`startFlight` helpers as the original shell) so the
 tests can drive the wasm game without any JavaScript game code.
 
 ## Design
@@ -79,7 +87,7 @@ The C++ port mirrors the original engine layout:
 | Geometry | `geometry.hpp/.cpp` | procedural primitives and merging `MeshBuilder` |
 | Materials | `material.hpp/.cpp` | PBR/foliage/terrain/pad/water/flame/planet materials and procedural texture assets |
 | Authoring | `canvas2d.hpp/.cpp` | Canvas2D bridge used by C++ texture/HUD generators |
-| Game | `game/src/*.cpp` | Meridian world, rocket flight simulation and the application/UI shell |
+| Game | `game/src/*.cpp` | Meridian world, Rocket Pod in Orbit, rocket flight simulation and the application/UI shell |
 
 Shaders are embedded at build time; there is no runtime fetch of WGSL. Texture
 authoring (signage, wordmarks, grass cards, turf, planet maps, navball

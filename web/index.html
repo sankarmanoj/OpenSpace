@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#05070d">
-  <meta name="description" content="Long Ascent — fly the Long Ascent 07 heavy-lift rocket from Meridian Launch Complex, or visit the Rocket Pod in Orbit, rendered in real time by the Pookoo engine.">
+  <meta name="description" content="Long Ascent — fly the Long Ascent 07 heavy-lift rocket from Meridian Launch Complex, or visit a crewed rocket pod in low Earth orbit above NASA satellite imagery, rendered in real time by the Pookoo engine.">
   <title>Long Ascent — Meridian Launch Complex</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23070b16'/%3E%3Ccircle cx='32' cy='32' r='6' fill='%23f2ede3'/%3E%3Cellipse cx='32' cy='32' rx='23' ry='9' fill='none' stroke='%23ff9f5a' stroke-width='3' transform='rotate(-28 32 32)'/%3E%3Cellipse cx='32' cy='32' rx='20' ry='8' fill='none' stroke='%23a9d8ff' stroke-width='2' transform='rotate(38 32 32)'/%3E%3Ccircle cx='51' cy='19' r='3' fill='%23ffb36a'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="styles.css">
@@ -70,6 +70,7 @@
       <div class="scene-badge" id="sceneBadge"><span></span>PRE-LAUNCH · HOLD</div>
       <h1 id="sceneTitle">Long Ascent 07</h1>
       <p id="sceneSub">A 91-metre heavy-lift vehicle waits on Pad 01 in clear morning light above the Nerid coast.</p>
+      <p class="orbit-credit">Earth imagery: NASA Blue Marble &amp; Black Marble · clouds: Solar System Scope (CC BY 4.0)</p>
       <button class="launch-entry" id="launchBtn" type="button" aria-label="Enter manual launch control">
         <span class="launch-entry-icon" aria-hidden="true">
           <svg viewBox="0 0 24 24"><path d="M12 2.5c2.4 2.6 3.8 6.1 3.8 9.8 0 2.1-.4 3.7-1 5.1H9.2c-.6-1.4-1-3-1-5.1 0-3.7 1.4-7.2 3.8-9.8Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M9.2 16.2 6.8 19h2.7l.9-2.8M14.8 16.2 17.2 19h-2.7l-.9-2.8M12 8.8v3.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -77,6 +78,16 @@
         <span class="launch-entry-copy">
           <strong>Launch Long Ascent 07</strong>
           <small>Manual flight · press Space to ignite</small>
+        </span>
+        <span class="launch-entry-arrow" aria-hidden="true">→</span>
+      </button>
+      <button class="launch-entry orbit-entry" id="orbitBtn" type="button" aria-label="Take manual control of Rocket Pod RP-01">
+        <span class="launch-entry-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="8.8" ry="4.2" fill="none" stroke="currentColor" stroke-width="1.5" transform="rotate(-24 12 12)"/><circle cx="12" cy="12" r="2.5" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="18.6" cy="6.2" r="1.4" fill="currentColor"/></svg>
+        </span>
+        <span class="launch-entry-copy">
+          <strong>Pilot RP-01</strong>
+          <small>Orbital control · take the stick</small>
         </span>
         <span class="launch-entry-arrow" aria-hidden="true">→</span>
       </button>
@@ -257,6 +268,93 @@
       </div>
     </section>
 
+    <section class="orbit-hud" id="orbitHud" aria-hidden="true" aria-label="RP-01 orbital control">
+      <div class="flight-mission">
+        <span class="flight-mission-tag">ORBIT</span>
+        <strong class="flight-mission-clock" id="orbitClock">T+00:00</strong>
+        <span class="flight-mission-phase" id="orbitPhase" data-phase="COAST">COAST</span>
+      </div>
+
+      <aside class="flight-panel orbit-panel">
+        <div class="flight-panel-head">
+          <div>
+            <span class="flight-kicker">RP-01 · ORBITAL CONTROL</span>
+            <strong class="flight-panel-title">Flight Data</strong>
+          </div>
+          <span class="orbit-warp" id="orbitWarp">WARP ×1</span>
+        </div>
+        <div class="flight-stats">
+          <div class="flight-stat"><span>ALTITUDE</span><strong id="orbitAlt">40.00 km</strong></div>
+          <div class="flight-stat"><span>VELOCITY</span><strong id="orbitVelocity">2.35 km/s</strong></div>
+          <div class="flight-stat"><span>APOAPSIS</span><strong id="orbitApo">40.00 km</strong></div>
+          <div class="flight-stat"><span>PERIAPSIS</span><strong id="orbitPeri">40.00 km</strong></div>
+          <div class="flight-stat"><span>PERIOD</span><strong id="orbitPeriod">28:31</strong></div>
+          <div class="flight-stat"><span>MASS</span><strong id="orbitMass">13.0 t</strong></div>
+        </div>
+        <div class="flight-objective">
+          <div class="flight-objective-head"><span>PROPELLANT</span><strong id="orbitPropellant">430 kg</strong><span id="orbitPropellantPct">100%</span></div>
+          <div class="flight-bar"><i id="orbitFuelFill"></i></div>
+        </div>
+        <div class="flight-keys" aria-label="Orbit controls">
+          <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> attitude</span>
+          <span><kbd>Q</kbd><kbd>E</kbd> roll</span>
+          <span><kbd>SHIFT</kbd><kbd>CTRL</kbd> throttle</span>
+          <span><kbd>SPACE</kbd> engine</span>
+          <span><kbd>T</kbd><kbd>F</kbd> SAS</span>
+          <span><kbd>R</kbd> RCS</span>
+          <span><kbd>ARROWS</kbd> translate</span>
+          <span><kbd>,</kbd><kbd>.</kbd> warp</span>
+          <span><kbd>⌫</kbd> reset orbit</span>
+        </div>
+      </aside>
+
+      <div class="flight-event" id="orbitEvent" aria-live="polite">
+        <strong id="orbitEventTitle"></strong>
+        <span id="orbitEventDetail"></span>
+      </div>
+
+      <button class="flight-abort" id="orbitExitBtn" type="button" title="Release RP-01 and return to the orbit view">EXIT ORBIT CONTROL</button>
+
+      <div class="flight-bottom" id="orbitBottom">
+        <div class="flight-throttle">
+          <span class="flight-mini">THROTTLE</span>
+          <div class="throttle-gauge"><i id="orbitThrottleFill"></i></div>
+          <strong id="orbitThrottleValue">100%</strong>
+          <span class="flight-mini">SHIFT / CTRL</span>
+        </div>
+        <div class="flight-navball">
+          <div class="nav-speed">
+            <span class="nav-speed-mode" id="orbitSpeedMode">ORBITAL</span>
+            <strong id="orbitSpeed">0 m/s</strong>
+          </div>
+          <div class="navball-shell">
+            <canvas id="orbitNavball" width="360" height="360" aria-label="RP-01 attitude indicator"></canvas>
+          </div>
+          <div class="navball-readout">
+            <span>HDG <strong id="orbitHeading">—</strong></span>
+            <span>PITCH <strong id="orbitPitch">+0°</strong></span>
+          </div>
+          <div class="navball-status">
+            <span class="navball-chip">SAS <strong id="orbitSas">ON</strong></span>
+            <span class="navball-chip">RCS <strong id="orbitRcs">OFF</strong></span>
+            <span class="navball-mode" id="orbitSasMode">PROGRADE</span>
+          </div>
+        </div>
+        <div class="flight-bottom-right">
+          <div class="flight-gauge" aria-label="Thrust acceleration">
+            <div class="g-gauge"><i id="orbitThrustFill"></i></div>
+            <div class="g-gauge-copy"><strong id="orbitThrustG">0.00</strong><span class="flight-mini">m/s²</span></div>
+          </div>
+          <div class="flight-stage">
+            <span class="flight-mini">MAIN ENGINE</span>
+            <div class="stage-action" id="orbitEngineAction">ENGINE OFF</div>
+            <div class="stage-hint" id="orbitEngineHint">SPACE · IGNITE</div>
+            <button class="stage-btn" id="orbitBurnBtn" type="button"><kbd>SPACE</kbd><span id="orbitBurnLabel">IGNITE</span></button>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <div class="dock">
       <div class="dock-row">
         <div class="camera-tabs" id="cameraTabs" role="group" aria-label="Camera position">
@@ -312,7 +410,7 @@
           <animateTransform attributeName="transform" type="rotate" from="0 32 32" to="360 32 32" dur="11s" repeatCount="indefinite"/>
         </circle>
       </svg>
-      <div class="loader-kicker">Meridian Launch Complex</div>
+      <div class="loader-kicker" id="loaderKicker">Meridian Launch Complex</div>
       <h1>LONG ASCENT</h1>
       <p class="loader-tag">Powered by the Pookoo engine</p>
       <div class="loader-bar" aria-hidden="true"><span id="loaderBarFill"></span></div>
@@ -338,6 +436,52 @@
   </div>
 
   <noscript>This experience needs JavaScript and WebGPU. Please enable JavaScript and open it in a WebGPU-capable browser.</noscript>
+  <script>
+    // Preload the three external Earth maps used by the Rocket Pod in Orbit
+    // scene. They are drawn into offscreen canvases so the C++ scene builder
+    // can read the pixels synchronously; the loader waits for this flag before
+    // booting the orbit scene. Failed loads fall back to the procedural globe.
+    (function () {
+      var state = { ready: false, error: null, canvases: null };
+      window.__earthAssets = state;
+      function load(src, w, h) {
+        return new Promise(function (resolve, reject) {
+          var img = new Image();
+          img.decoding = 'async';
+          img.onload = function () {
+            try {
+              var c = document.createElement('canvas');
+              c.width = w; c.height = h;
+              var ctx = c.getContext('2d', { willReadFrequently: true });
+              ctx.imageSmoothingEnabled = true;
+              ctx.imageSmoothingQuality = 'high';
+              ctx.drawImage(img, 0, 0, w, h);
+              resolve(c);
+            } catch (err) { reject(err); }
+          };
+          img.onerror = function () { reject(new Error('Could not load ' + src)); };
+          img.src = src;
+        });
+      }
+      // Phones can keep the same imagery at half resolution to stay inside
+      // their GPU and canvas-memory budgets.
+      var compact = !!(window.matchMedia && window.matchMedia('(max-width: 760px)').matches);
+      var dayW = compact ? 2048 : 4096, dayH = compact ? 1024 : 2048;
+      var cloudW = compact ? 1024 : 2048, cloudH = compact ? 512 : 1024;
+      Promise.all([
+        load('./assets/earth/earth-day-4096.jpg', dayW, dayH),
+        load('./assets/earth/earth-clouds-2048.jpg', cloudW, cloudH),
+        load('./assets/earth/earth-night-4096.jpg', dayW, dayH)
+      ]).then(function (maps) {
+        state.canvases = { day: maps[0], clouds: maps[1], night: maps[2] };
+        state.ready = true;
+      }).catch(function (err) {
+        state.error = String((err && err.message) || err);
+        state.ready = true;
+        try { console.warn('[Long Ascent] Earth imagery unavailable; using the procedural globe.', state.error); } catch (_) {}
+      });
+    })();
+  </script>
   <script src="./wasm/long-ascent.js"></script>
 </body>
 </html>

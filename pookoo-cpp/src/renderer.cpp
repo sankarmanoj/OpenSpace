@@ -1468,7 +1468,7 @@ struct Renderer::Impl {
     ShadowFit fitShadow(Scene* s) {
         const Vec3 d = s->sky.sunDir();
         const Bounds bounds = s->computeCasterBounds();
-        const float padXZ = 64.0f, padY = 10.0f;
+        const float padXZ = s->shadowPadXZ, padY = s->shadowPadY;
         // Keep the fit centred on the casters themselves. Ground scenes include
         // the terrain in their bounds, while off-world scenes (the orbit pod)
         // live hundreds of kilometres above the local zero plane.

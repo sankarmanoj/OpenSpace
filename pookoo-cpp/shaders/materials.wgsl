@@ -548,52 +548,101 @@ fn fs_planet(input: VSOut) -> MRT {
   // repeat sampler so the seam is invisible.
   uv.y = clamp(uv.y, 0.002, 0.998);
 
-  let surf = textureSample(baseColorTex, surfaceRepeatSampler, uv);
-  let mask = textureSample(emissiveTex, surfaceRepeatSampler, uv);
-
-  // Break up the low-resolution scaled-space map with tiling noise. This is
-  // the piece that keeps the surface from reading as a blurred texture when
-  // the camera is still low above the planet.
-  let detailA = textureSample(surfaceNoiseTex, surfaceRepeatSampler, uv * vec2<f32>(170.0, 85.0)).rgb;
-  let detailB = textureSample(surfaceNoiseTex, surfaceRepeatSampler, uv * vec2<f32>(610.0, 305.0)).g;
-
-  // Clouds: the texture carries the large-scale coverage, while the tiling
-  // noise breaks every bank into finer wisps. This gives crisp cloud edges
-  // at 13 km without a 4K CPU-painted planet map.
-  let cloudBase = clamp(mask.g, 0.0, 1.0);
-  let cloudDetail = detailA.g * 0.62 + detailB * 0.38;
-  // Use the mask as coverage and break its soft edges with high-frequency
-  // noise, while keeping the interior of cloud banks nearly opaque.
-  let cloudGate = cloudBase + (cloudDetail - 0.5) * 0.34;
-  let cloud = smoothstep(0.34, 0.48, cloudGate);
-  let cloudTint = vec3<f32>(0.86, 0.88, 0.90) * (0.90 + 0.16 * detailA.g);
-
-  let surface = surf.rgb * (0.86 + 0.24 * detailA.r + 0.08 * detailB);
-  let base = mix(surface, cloudTint, cloud);
-  let ocean = clamp(mask.r * (1.0 - cloud * 0.94), 0.0, 1.0);
-  let roughness = mix(0.90, 0.32, ocean);
-  var col = directBRDF(N, V, L, base, 0.0, roughness, 0.0, 0.12, F.sunColor.rgb);
-
-  let daylight = clamp(dot(N, L) * 0.5 + 0.5, 0.0, 1.0);
-  // A broad environment-reflection lobe makes the whole globe read as a pale
-  // mirror at grazing angles. Use a controlled ambient term instead, keeping
-  // the albedo legible and reserving the bright reflection for the sun glint.
-  let skyAmbient = mix(vec3<f32>(0.008, 0.012, 0.022), vec3<f32>(0.16, 0.22, 0.34), daylight);
-  col += base * skyAmbient;
-
-  // Haze is measured from the planet's limb, not from the surface normal.
-  // At 13-14 km the visible cap is entirely near grazing, so a Fresnel term
-  // would wash every pixel; measuring the ray's depression below the horizon
-  // leaves the land and oceans clear and confines the air glow to the limb.
   let rayDown = normalize(input.worldPos - F.cameraPos.xyz);
   let camH = max(F.cameraPos.y, 1.0);
   let planetRadius = max(O.extras.x, 1.0);
   let ratioR = clamp(planetRadius / (planetRadius + camH), 0.0, 1.0);
   let horizon = -sqrt(max(1.0 - ratioR * ratioR, 0.0));
   let belowLimb = max(horizon - rayDown.y, 0.0);
-  let air = vec3<f32>(0.14, 0.31, 0.66) * (0.28 + 0.85 * daylight);
-  col = mix(col, air, clamp(exp(-belowLimb * 70.0) * 0.62, 0.0, 0.72));
-  col += air * exp(-belowLimb * 160.0) * 0.36;
+  let NoL = dot(N, L);
+  let daylight = clamp(NoL * 0.5 + 0.5, 0.0, 1.0);
+
+  var col = vec3<f32>(0.0);
+  if (O.extras.y > 0.5) {
+    // Real satellite imagery path used by the orbit scene: baseColor is the
+    // NASA Blue Marble day map, normalTex carries the cloud map, and ormTex
+    // carries the Black Marble night lights. O.extras.z is cloud drift in UV
+    // per second and O.extras.w scales the night-side city lights.
+    let day = textureSample(baseColorTex, surfaceRepeatSampler, uv).rgb;
+    let cloudUv = vec2<f32>(fract(uv.x + F.cameraPos.w * max(O.extras.z, 0.0)), uv.y);
+    let cloudRaw = textureSample(normalTex, surfaceRepeatSampler, cloudUv).r;
+    let night = textureSample(ormTex, surfaceRepeatSampler, uv).rgb;
+
+    // Blue-dominant pixels are open water; land, snow and ice take the duller
+    // rough lobe. This keeps the sun glint on oceans without washing out land.
+    let ocean = smoothstep(0.010, 0.080, day.b - max(day.r, day.g) * 0.95);
+    let roughness = mix(0.88, 0.34, ocean);
+    let sun = directBRDF(N, V, L, day, 0.0, roughness, 0.0, 0.14, F.sunColor.rgb);
+    let skyAmbient = mix(vec3<f32>(0.005, 0.008, 0.016), vec3<f32>(0.085, 0.125, 0.20), daylight);
+    var surface = sun + day * skyAmbient;
+
+    // The planet's own blue limb haze, measured from the horizon depression.
+    // This is the only airglow in the orbit scene; there is no extra shell.
+    let air = vec3<f32>(0.16, 0.35, 0.74) * (0.26 + 0.88 * daylight);
+    surface = mix(surface, air, clamp(exp(-belowLimb * 55.0) * 0.54, 0.0, 0.68));
+    surface += air * exp(-belowLimb * 135.0) * 0.30;
+
+    // Real cloud map. A slow UV drift makes the weather move independently of
+    // the turning surface while the cloud field stays geographically coherent.
+    // Dense cloud cores stay opaque; the thin fringes of the satellite map
+    // become a light haze so mostly-clear regions still show geography instead
+    // of turning into one continuous white sheet.
+    let cloudThick = smoothstep(0.20, 0.80, cloudRaw);
+    let cloudThin = smoothstep(0.04, 0.42, cloudRaw) * 0.20;
+    let cloudCover = clamp(cloudThick * 0.90 + cloudThin, 0.0, 0.95);
+    let cloudBase = vec3<f32>(0.78, 0.82, 0.88);
+    let cloudSun = directBRDF(N, V, L, cloudBase, 0.0, 0.86, 0.0, 0.20, F.sunColor.rgb);
+    let cloudCol = cloudSun + cloudBase * vec3<f32>(0.018, 0.026, 0.046);
+    col = mix(surface, cloudCol, cloudCover);
+
+    // Black Marble city lights appear only once the terminator darkens the
+    // surface, and thick cloud hides them.
+    let nightSide = 1.0 - smoothstep(-0.20, 0.09, NoL);
+    let lightMask = smoothstep(0.025, 0.22, dot(night, vec3<f32>(0.299, 0.587, 0.114)));
+    col += night * vec3<f32>(1.0, 0.79, 0.50) *
+           (lightMask * nightSide * (1.0 - cloudCover * 0.86) * max(O.extras.w, 0.0) * 1.5);
+  } else {
+    // Procedural scaled-space globe used by Long Ascent's high-altitude
+    // flight hand-off and as the fallback when no satellite maps are loaded.
+    let surf = textureSample(baseColorTex, surfaceRepeatSampler, uv);
+    let mask = textureSample(emissiveTex, surfaceRepeatSampler, uv);
+
+    // Break up the low-resolution scaled-space map with tiling noise. This is
+    // the piece that keeps the surface from reading as a blurred texture when
+    // the camera is still low above the planet.
+    let detailA = textureSample(surfaceNoiseTex, surfaceRepeatSampler, uv * vec2<f32>(170.0, 85.0)).rgb;
+    let detailB = textureSample(surfaceNoiseTex, surfaceRepeatSampler, uv * vec2<f32>(610.0, 305.0)).g;
+
+    // Clouds: the texture carries the large-scale coverage, while the tiling
+    // noise breaks every bank into finer wisps. This gives crisp cloud edges
+    // at 13 km without a 4K CPU-painted planet map.
+    let cloudBase = clamp(mask.g, 0.0, 1.0);
+    let cloudDetail = detailA.g * 0.62 + detailB * 0.38;
+    // Use the mask as coverage and break its soft edges with high-frequency
+    // noise, while keeping the interior of cloud banks nearly opaque.
+    let cloudGate = cloudBase + (cloudDetail - 0.5) * 0.34;
+    let cloud = smoothstep(0.34, 0.48, cloudGate);
+    let cloudTint = vec3<f32>(0.86, 0.88, 0.90) * (0.90 + 0.16 * detailA.g);
+
+    let base = mix(surf.rgb * (0.86 + 0.24 * detailA.r + 0.08 * detailB), cloudTint, cloud);
+    let ocean = clamp(mask.r * (1.0 - cloud * 0.94), 0.0, 1.0);
+    let roughness = mix(0.90, 0.32, ocean);
+    col = directBRDF(N, V, L, base, 0.0, roughness, 0.0, 0.12, F.sunColor.rgb);
+
+    // A broad environment-reflection lobe makes the whole globe read as a pale
+    // mirror at grazing angles. Use a controlled ambient term instead, keeping
+    // the albedo legible and reserving the bright reflection for the sun glint.
+    let skyAmbient = mix(vec3<f32>(0.008, 0.012, 0.022), vec3<f32>(0.16, 0.22, 0.34), daylight);
+    col += base * skyAmbient;
+
+    // Haze is measured from the planet's limb, not from the surface normal.
+    // At 13-14 km the visible cap is entirely near grazing, so a Fresnel term
+    // would wash every pixel; measuring the ray's depression below the horizon
+    // leaves the land and oceans clear and confines the air glow to the limb.
+    let air = vec3<f32>(0.14, 0.31, 0.66) * (0.28 + 0.85 * daylight);
+    col = mix(col, air, clamp(exp(-belowLimb * 70.0) * 0.62, 0.0, 0.72));
+    col += air * exp(-belowLimb * 160.0) * 0.36;
+  }
 
   // Height fog gives the scaled-space globe the same blue aerial perspective
   // as the local world and lets the hand-off dissolve in haze rather than pop.
