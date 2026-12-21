@@ -35,6 +35,12 @@ SOURCES=(
   src/material/material.cpp
   src/platform/canvas2d.cpp
   src/render/renderer.cpp
+  src/render/renderer_pipelines.cpp
+  src/render/renderer_resources.cpp
+  src/render/renderer_targets.cpp
+  src/render/renderer_environment.cpp
+  src/render/renderer_clouds.cpp
+  src/render/renderer_frame.cpp
   src/runtime/engine.cpp
 )
 

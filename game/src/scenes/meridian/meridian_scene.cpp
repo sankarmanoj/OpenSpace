@@ -1,0 +1,186 @@
+// Long Ascent — Meridian Launch Complex scene.
+//
+// Builds the complete local world: terrain and sea, launch pad, support site,
+// vegetation, the Long Ascent 07 vehicle, environment group, the scaled-space
+// Nerid planet and the flight controller. All geometry is generated at runtime.
+#include "game/scenes/meridian/meridian_scene.hpp"
+
+#include <cmath>
+#include <memory>
+#include <vector>
+
+#include "game/core/world_constants.hpp"
+#include "game/flight/flight.hpp"
+#include "game/objects/floodlight_mast/floodlight_mast.hpp"
+#include "game/objects/ground_support/ground_support.hpp"
+#include "game/objects/hangar/hangar.hpp"
+#include "game/objects/launch_pad/launch_pad.hpp"
+#include "game/objects/lightning_protection/lightning_protection.hpp"
+#include "game/objects/nerid_planet/nerid_planet.hpp"
+#include "game/objects/rocket/rocket.hpp"
+#include "game/objects/service_tower/service_tower.hpp"
+#include "game/objects/tank_farm/tank_farm.hpp"
+#include "game/objects/terrain/terrain.hpp"
+#include "game/objects/vegetation/vegetation.hpp"
+#include "game/objects/water_tower/water_tower.hpp"
+#include "game/scenes/meridian/materials/materials.hpp"
+#include "pookoo/scene.hpp"
+
+#include "effects/effects.hpp"
+#include "presets.hpp"
+
+namespace game {
+
+using namespace pookoo;
+
+MeridianScene::MeridianScene() : GameScene("Meridian Launch Complex") {
+    scene_.sky.azimuth = 1.35f;
+    scene_.sky.elevation = 18.0f;
+    scene_.sky.sunColor = {1.0f, 0.92f, 0.82f};
+    scene_.sky.directIntensity = 8.6f;
+    scene_.sky.skyIntensity = 1.25f;
+    scene_.sky.mieScale = 0.55f;
+    scene_.sky.rayleighScale = 1.25f;
+    scene_.sky.mieG = 0.78f;
+    scene_.sky.sunAngularRadius = 0.0064f;
+    scene_.sky.sunDiskIntensity = 230.0f;
+    scene_.sky.sunDiskScale = 1.0f;
+    scene_.sky.cloudCoverage = 0.34f;
+    scene_.sky.cloudDensity = 0.9f;
+    scene_.sky.cloudAltitude = 2300.0f;
+    scene_.sky.cloudThickness = 1750.0f;
+    // Offset the world-space cloud field so a bank sits across Pad 01's
+    // ascent corridor: the rocket visibly enters and exits cloud on the way up.
+    scene_.sky.cloudOffset = {3939.0f, 1364.0f};
+    scene_.sky.cloudSpeed = 0.0035f;
+    scene_.sky.cloudScale = 1.65f;
+    scene_.sky.cloudDetail = 0.82f;
+    scene_.sky.cirrus = 0.46f;
+    scene_.sky.cloudBias = 0.0f;
+    scene_.sky.cloudSunTint = {1.0f, 0.88f, 0.76f};
+    scene_.sky.cloudShade = {0.17f, 0.21f, 0.31f};
+    scene_.sky.horizonHaze = 1.0f;
+
+    scene_.fog.density = 0.00022f;
+    scene_.fog.heightFalloff = 0.0018f;
+    scene_.fog.baseHeight = 0.0f;
+    scene_.fog.maxOpacity = 0.95f;
+    scene_.fog.sunScatter = 1.0f;
+    scene_.fog.color = {0.215f, 0.20f, 0.265f};
+
+    scene_.post.exposure = 0.82f;
+    scene_.post.bloomIntensity = 0.8f;
+    scene_.post.bloomThreshold = 1.0f;
+    scene_.post.bloomKnee = 0.55f;
+    scene_.post.saturation = 1.14f;
+    scene_.post.contrast = 0.25f;
+    scene_.post.vignette = 0.26f;
+    scene_.post.grain = 0.015f;
+    scene_.post.chromaticAberration = 0.00075f;
+    scene_.post.flare = 1.15f;
+    scene_.time = 0.0f;
+    scene_.camera.near = 0.25f;
+    scene_.camera.far = 45000.0f;
+    const CameraPreset& hero = meridian::cameraPresets()[0];
+    scene_.camera.setPose(hero.position, hero.target, hero.fovY);
+
+    MeridianMaterials m = buildMeridianMaterials();
+
+    // --- Landscape and sea ------------------------------------------------
+    Terrain& terrain = createObject<Terrain>(m);
+    scene_.terrainMap = terrain.shoreMap();
+    scene_.terrainMapTransform = Terrain::shoreMapTransform();
+    scene_.terrainMapRange = Terrain::shoreMapRange();
+
+    // --- Launch complex ----------------------------------------------------
+    (void)createObject<LaunchPad>(m);
+    (void)createObject<Vegetation>(m);
+
+    Rocket& rocket = createObject<Rocket>(m);
+    rocket_ = &rocket;
+
+    (void)createObject<ServiceTower>(m);
+    (void)createObject<Hangar>(m);
+    (void)createObject<TankFarm>(m);
+    (void)createObject<WaterTower>(m);
+    (void)createObject<LightningProtection>(m);
+
+    // Floodlights around the complex and local fill lights.
+    (void)createObject<FloodlightMast>(m, -68.0f, 34.0f, std::atan2(68.0f, -34.0f), 27.5f);
+    (void)createObject<FloodlightMast>(m, 72.0f, 35.0f, std::atan2(-72.0f, -35.0f), 27.5f);
+    scene_.addPointLight(PointLight{"flood-left", {-17.5f, 24.0f, 25.0f}, colorHex("#ffc58b"), 3100.0f, 78.0f});
+    scene_.addPointLight(PointLight{"flood-right", {23.0f, 24.0f, 26.0f}, colorHex("#ffd2a2"), 2500.0f, 78.0f});
+    scene_.addPointLight(PointLight{"tower-bank", {-14.0f, 58.0f, 12.0f}, colorHex("#ffd3a6"), 1900.0f, 62.0f});
+    scene_.addPointLight(PointLight{"pad-bounce", {6.0f, 12.0f, 32.0f}, colorHex("#ffb878"), 900.0f, 52.0f});
+
+    (void)createObject<GroundSupport>(m);
+
+    // --- Particles ---------------------------------------------------------
+    // Deluge steam and cold vapour are scene-level effects; the dynamic flight
+    // smoke bank is appended after them and found by name by the flight code.
+    meridian::addSteam(scene_);
+    (void)meridian::addFlightSmoke(scene_);
+
+    // Bundle all local set dressing and scenery. The flight hands this group off
+    // to the scaled-space planet once the rocket clears the local terrain.
+    environmentRoot_ = new Node("meridian-environment");
+    const std::vector<Node*> snapshot = scene_.root.children;
+    for (Node* node : snapshot) {
+        if (node != rocket_) environmentRoot_->add(node);
+    }
+    scene_.root.add(environmentRoot_);
+
+    // Created after the grouping so it stays outside the local environment.
+    NeridPlanet& planet = createObject<NeridPlanet>(false, true);
+    planet_ = &planet;
+
+    scene_.shadowBounds.min = {-66.0f, 0.0f, -70.0f};
+    scene_.shadowBounds.max = {66.0f, 117.0f, 66.0f};
+    scene_.hasShadowBounds = true;
+
+    // Mirrors the old scene.userData handles for consumers that read them directly.
+    scene_.userData["presets"] = const_cast<std::vector<CameraPreset>*>(&meridian::cameraPresets());
+    scene_.userData["rocket"] = &rocket.handles();
+    scene_.userData["environmentRoot"] = environmentRoot_;
+    scene_.userData["planet"] = &planet;
+
+    // Everything the flight controller needs is in place by now.
+    flight_ = std::make_unique<RocketFlight>(*this);
+}
+
+MeridianScene::~MeridianScene() = default;
+
+const std::vector<CameraPreset>& MeridianScene::cameraPresets() const {
+    return meridian::cameraPresets();
+}
+
+void MeridianScene::update(float dt, float time) {
+    GameScene::update(dt, time);
+    if (flight_) flight_->update(dt, time);
+}
+
+Rocket& MeridianScene::rocket() noexcept {
+    return *rocket_;
+}
+
+const Rocket& MeridianScene::rocket() const noexcept {
+    return *rocket_;
+}
+
+RocketFlight& MeridianScene::flight() noexcept {
+    return *flight_;
+}
+
+const RocketFlight& MeridianScene::flight() const noexcept {
+    return *flight_;
+}
+
+NeridPlanet& MeridianScene::planet() noexcept {
+    return *planet_;
+}
+
+const NeridPlanet& MeridianScene::planet() const noexcept {
+    return *planet_;
+}
+
+} // namespace game

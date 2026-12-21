@@ -14,9 +14,9 @@ const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'pookoo-geometry-'))
 try {
   execFileSync(cxx, [
     '-std=c++20', '-O2',
-    `-I${path.join(root, 'pookoo-cpp', 'include')}`,
-    path.join(root, 'pookoo-cpp', 'src', 'geometry.cpp'),
-    path.join(root, 'pookoo-cpp', 'tests', 'geometry_audit.cpp'),
+    `-I${path.join(root, 'pookoo', 'include')}`,
+    path.join(root, 'pookoo', 'src', 'core', 'geometry.cpp'),
+    path.join(root, 'pookoo', 'tests', 'geometry_audit.cpp'),
     '-o', out,
   ], { stdio: ['ignore', 'inherit', 'inherit'] });
   execFileSync(out, { stdio: 'inherit' });

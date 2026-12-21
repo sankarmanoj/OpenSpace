@@ -28,9 +28,14 @@
 #include <utility>
 #include <vector>
 
-#include "game/flight.hpp"
-#include "game/meridian.hpp"
-#include "game/orbit.hpp"
+#include "game/core/world_constants.hpp"
+#include "game/flight/flight.hpp"
+#include "game/flight/navball.hpp"
+#include "game/objects/nerid_planet/nerid_planet.hpp"
+#include "game/objects/rocket/rocket.hpp"
+#include "game/scenes/meridian/meridian_scene.hpp"
+#include "game/scenes/orbit/orbit_controller.hpp"
+#include "game/scenes/orbit/orbit_scene.hpp"
 #include "pookoo/canvas2d.hpp"
 #include "pookoo/engine.hpp"
 #include "pookoo/scene.hpp"
@@ -527,8 +532,8 @@ struct App {
 
     // Engine and game.
     std::unique_ptr<Engine> engine_;
-    MeridianWorld* world_ = nullptr;
-    OrbitWorld* orbitWorld_ = nullptr;
+    std::unique_ptr<MeridianScene> meridian_;
+    std::unique_ptr<OrbitScene> orbit_;
     Scene* scene_ = nullptr;
     RocketFlight* flight_ = nullptr;
     std::string sceneId_ = "meridian";
@@ -619,6 +624,9 @@ struct App {
     void toast(const std::string& message);
     const std::vector<CameraPreset>& presets() const;
     const CameraPreset* presetById(const std::string& id) const;
+    MeridianScene* ensureMeridian();
+    OrbitScene* ensureOrbit();
+    OrbitPodController* orbitController() const;
     bool orbitActive() const { return sceneId_ == "orbit"; }
     void refreshSceneUi();
     void refreshHookPresets();
@@ -757,16 +765,51 @@ void App::toast(const std::string& message) {
 }
 
 const std::vector<CameraPreset>& App::presets() const {
-    return sceneId_ == "orbit" ? orbitCameraPresets() : cameraPresets();
+    if (sceneId_ == "orbit") {
+        if (orbit_) return orbit_->cameraPresets();
+    } else if (meridian_) {
+        return meridian_->cameraPresets();
+    }
+    static const std::vector<CameraPreset> empty;
+    return empty;
 }
 
 const CameraPreset* App::presetById(const std::string& id) const {
     return findPresetIn(presets(), id);
 }
 
+MeridianScene* App::ensureMeridian() {
+    if (meridian_) return meridian_.get();
+    try {
+        meridian_ = std::make_unique<MeridianScene>();
+    } catch (...) {
+        meridian_.reset();
+        return nullptr;
+    }
+    flight_ = &meridian_->flight();
+    flight_->setEventCallback([this](const FlightEvent& ev) { this->handleFlightEvent(ev); });
+    return meridian_.get();
+}
+
+OrbitScene* App::ensureOrbit() {
+    if (orbit_) return orbit_.get();
+    try {
+        orbit_ = std::make_unique<OrbitScene>();
+    } catch (...) {
+        orbit_.reset();
+        return nullptr;
+    }
+    bindOrbitController();
+    return orbit_.get();
+}
+
+OrbitPodController* App::orbitController() const {
+    return orbit_ ? &orbit_->controller() : nullptr;
+}
+
 float App::orbitViewYOffset() const {
-    if (!orbitActive() || !orbitWorld_ || !orbitWorld_->controller) return 0.0f;
-    return orbitWorld_->controller->altitude() - ORBIT_ALTITUDE;
+    if (!orbitActive() || !orbit_) return 0.0f;
+    return orbit_->controller().altitude() - ORBIT_ALTITUDE;
 }
 
 void App::refreshHookPresets() {
@@ -859,6 +902,7 @@ void App::announceSceneSelection(const CameraPreset* preset) {
 void App::setPreset(const std::string& id, bool instant, bool silent) {
     if (orbitControlMode_) return;
     const CameraPreset* preset = presetById(id);
+    if (!preset) return;
     applyPresetToInterface(preset, !instant);
     if (!silent) announceSceneSelection(preset);
     user_.yaw = 0.0f;
@@ -900,31 +944,24 @@ void App::switchScene(const std::string& id, bool silent) {
     const std::string next = id == "orbit" ? "orbit" : "meridian";
     if (next == sceneId_) return;
     if (next == "orbit") {
-        if (!orbitWorld_) orbitWorld_ = buildOrbitScene();
-        if (!orbitWorld_ || !orbitWorld_->scene) {
+        if (!ensureOrbit()) {
             toast("Orbit scene unavailable");
             return;
         }
-        bindOrbitController();
     } else {
-        if (!world_) {
-            world_ = buildMeridianScene();
-            if (world_ && world_->scene) {
-                flight_ = new RocketFlight(world_, [this](const FlightEvent& ev) { this->handleFlightEvent(ev); });
-            }
-        }
-        if (!world_ || !world_->scene) {
+        MeridianScene* meridian = ensureMeridian();
+        if (!meridian) {
             toast("Meridian scene unavailable");
             return;
         }
         if (flight_) flight_->reset();
-        world_->scene->onUpdate = nullptr;
-        world_->scene->camera.near = 0.25f;
-        world_->scene->camera.far = 45000.0f;
+        Scene& meridianScene = meridian->scene();
+        meridianScene.camera.near = 0.25f;
+        meridianScene.camera.far = 45000.0f;
     }
 
     sceneId_ = next;
-    scene_ = next == "orbit" ? orbitWorld_->scene : world_->scene;
+    scene_ = next == "orbit" ? &orbit_->scene() : &meridian_->scene();
     // Upload the incoming scene's meshes, particles and environment bake.
     engine_->setScene(scene_);
 
@@ -1345,13 +1382,6 @@ void App::startFlightMode() {
     driftWeight_ = 0.0f;
     user_ = UserInput{};
     applyRig(displayRig());
-    scene_->onUpdate = [this](float dt, float t) {
-        if (flight_) flight_->update(dt, t);
-        // Pose the camera after the physics step and before the engine renders.
-        // Doing it in onEngineFrame (which runs after render) leaves the
-        // rendered frame aiming at the previous frame's rocket position.
-        if (flightMode_ && flight_) updateFlightCamera(dt);
-    };
     updateFlightUi(emscripten_get_now(), true);
     showFlightEvent("LAUNCH CONTROL", "Press SPACE to ignite stage 1", "info");
     syncHookFacade();
@@ -1360,7 +1390,6 @@ void App::startFlightMode() {
 void App::resetFlightMode() {
     if (!flightMode_) return;
     if (flight_) flight_->reset();
-    if (scene_) scene_->onUpdate = nullptr;
     flightMode_ = false;
     clearFlightKeys();
     clearTimer(flightEventTimer_);
@@ -1399,16 +1428,15 @@ void App::resetFlightMode() {
 // ---------------------------------------------------------------------------
 
 void App::bindOrbitController() {
-    if (!orbitWorld_ || !orbitWorld_->controller) return;
-    orbitWorld_->controller->setEventCallback([this](const OrbitEvent& ev) {
+    if (!orbit_) return;
+    orbit_->controller().setEventCallback([this](const OrbitEvent& ev) {
         this->handleOrbitEvent(ev);
     });
 }
 
 void App::clearOrbitKeys() {
     orbitKeys_.clear();
-    if (orbitWorld_ && orbitWorld_->controller) {
-        OrbitPodController* controller = orbitWorld_->controller;
+    if (OrbitPodController* controller = orbitController()) {
         controller->setAttitudeInput(0.0f, 0.0f, 0.0f);
         controller->setThrottleInput(false, false);
         controller->setTranslateInput(0.0f, 0.0f, 0.0f);
@@ -1416,9 +1444,10 @@ void App::clearOrbitKeys() {
 }
 
 void App::syncOrbitInput() {
-    if (!orbitControlMode_ || !orbitWorld_ || !orbitWorld_->controller) return;
+    if (!orbitControlMode_) return;
+    OrbitPodController* controller = orbitController();
+    if (!controller) return;
     auto held = [this](const char* code) { return orbitKeys_.find(code) != orbitKeys_.end(); };
-    OrbitPodController* controller = orbitWorld_->controller;
     const float pitch = (held("KeyW") ? 1.0f : 0.0f) - (held("KeyS") ? 1.0f : 0.0f);
     const float yaw = (held("KeyD") ? 1.0f : 0.0f) - (held("KeyA") ? 1.0f : 0.0f);
     const float roll = (held("KeyE") ? 1.0f : 0.0f) - (held("KeyQ") ? 1.0f : 0.0f);
@@ -1431,9 +1460,8 @@ void App::syncOrbitInput() {
 }
 
 void App::startOrbitControl() {
-    if (!ready_ || !engine_ || !orbitActive() || !orbitWorld_ || !orbitWorld_->controller ||
-        orbitControlMode_ || flightMode_) return;
-    OrbitPodController* controller = orbitWorld_->controller;
+    OrbitPodController* controller = orbitController();
+    if (!ready_ || !engine_ || !orbitActive() || !controller || orbitControlMode_ || flightMode_) return;
     bindOrbitController();
     el("orbitBtn").call<void>("blur");
     cancelTransitionForControl();
@@ -1478,8 +1506,8 @@ void App::startOrbitControl() {
 }
 
 void App::stopOrbitControl() {
-    if (!orbitControlMode_ || !orbitWorld_ || !orbitWorld_->controller) return;
-    OrbitPodController* controller = orbitWorld_->controller;
+    OrbitPodController* controller = orbitController();
+    if (!orbitControlMode_ || !controller) return;
     controller->setActive(false);
     orbitControlMode_ = false;
     clearOrbitKeys();
@@ -1526,8 +1554,9 @@ void App::handleOrbitEvent(const OrbitEvent& ev) {
 }
 
 void App::updateOrbitUi(double now, bool force) {
-    if (!orbitControlMode_ || !orbitWorld_ || !orbitWorld_->controller) return;
-    OrbitPodController* controller = orbitWorld_->controller;
+    if (!orbitControlMode_) return;
+    OrbitPodController* controller = orbitController();
+    if (!controller) return;
     const bool updateText = force || now - lastOrbitUiMs_ >= 70.0;
     const bool updateBall = force || now - lastOrbitNavballMs_ >= 28.0;
     if (!updateText && !updateBall) return;
@@ -1620,16 +1649,23 @@ void App::onEngineFrame(float dt) {
         hookScene_.set("time", static_cast<double>(scene_->time));
     }
     if (flightMode_ && flight_) {
+        // GameScene owns the engine scene.onUpdate callback and runs the
+        // flight physics there before rendering. This frame callback runs
+        // after the engine renders, so the tracking camera is posed for the
+        // next frame (the velocity feed-forward keeps the target current).
+        if (!paused_) updateFlightCamera(dt);
         updateFlightUi(emscripten_get_now(), false);
         syncHookFacade();
         return;
     }
-    if (orbitControlMode_ && orbitWorld_ && orbitWorld_->controller) {
-        rig_.target.y = orbitWorld_->controller->altitude() + orbitTargetOffsetY_;
-        applyRig(displayRig());
-        updateOrbitUi(emscripten_get_now(), false);
-        syncHookFacade();
-        return;
+    if (orbitControlMode_) {
+        if (OrbitPodController* controller = orbitController()) {
+            rig_.target.y = controller->altitude() + orbitTargetOffsetY_;
+            applyRig(displayRig());
+            updateOrbitUi(emscripten_get_now(), false);
+            syncHookFacade();
+            return;
+        }
     }
     if (transition_) {
         // Camera moves are wall-clock timed so a momentary frame-rate dip never
@@ -1767,10 +1803,10 @@ void App::bootStart() {
         el("statusText").set("textContent", "Held");
     }
 
-    // Initial camera choice.
+    // Initial camera choice. The preset is applied once the scene exists (see
+    // finalizeBootStep), because camera presets are owned by the scene class.
     bootPresetId_ = urlPreset ? *urlPreset
         : (bootSceneId_ == "orbit" ? std::string("orbit") : std::string("hero"));
-    applyPresetToInterface(presetById(bootPresetId_), false);
     refreshSceneUi();
 
     setLoader("Awakening the renderer", 7);
@@ -1842,24 +1878,20 @@ void App::onEngineReady() {
 
 void App::buildSceneStep() {
     if (bootSceneId_ == "orbit") {
-        orbitWorld_ = buildOrbitScene();
-        if (!orbitWorld_ || !orbitWorld_->scene) {
+        if (!ensureOrbit()) {
             showError("Could not build the Rocket Pod in Orbit scene.");
             return;
         }
-        bindOrbitController();
-        scene_ = orbitWorld_->scene;
+        scene_ = &orbit_->scene();
         setLoader("Rolling out the rocket pod", 72);
         nextFrame([this]() { this->fuelStep(); });
         return;
     }
-    world_ = buildMeridianScene();
-    if (!world_ || !world_->scene) {
+    if (!ensureMeridian()) {
         showError("Could not build the Meridian Launch Complex scene.");
         return;
     }
-    scene_ = world_->scene;
-    flight_ = new RocketFlight(world_, [this](const FlightEvent& ev) { this->handleFlightEvent(ev); });
+    scene_ = &meridian_->scene();
     setLoader("Raising the service tower", 72);
     nextFrame([this]() { this->fuelStep(); });
 }
@@ -1877,8 +1909,10 @@ void App::setSceneStep() {
 
 void App::finalizeBootStep() {
     if (qualityName_ != "high") engine_->setQuality(qualityName_);
-    currentPreset_ = presetById(bootPresetId_);
-    rig_ = rigFromPreset(*currentPreset_, orbitViewYOffset());
+    const CameraPreset* bootPreset = presetById(bootPresetId_);
+    applyPresetToInterface(bootPreset, false);
+    currentPreset_ = bootPreset;
+    rig_ = rigFromPreset(*bootPreset, orbitViewYOffset());
     hasRig_ = true;
     transition_.reset();
     driftTime_ = 0.0;
@@ -2245,7 +2279,7 @@ void App::createOrbitFacade(val hook) {
 
 void App::syncOrbitFacade() {
     if (!hookCreated_ || hookOrbit_.isNull() || hookOrbit_.isUndefined()) return;
-    OrbitPodController* controller = orbitWorld_ ? orbitWorld_->controller : nullptr;
+    OrbitPodController* controller = orbitController();
     if (!controller) {
         hookOrbit_.set("active", false);
         hookOrbit_.set("altitude", ORBIT_ALTITUDE);
@@ -2307,18 +2341,14 @@ void App::syncHookFacade() {
         hookSceneSky_.set("sunDir", vecVal(scene_->sky.sunDir()));
         hookSceneCamera_.set("far", scene_->camera.far);
         hookSceneCamera_.set("near", scene_->camera.near);
-        if (sceneId_ == "meridian" && world_) {
-            if (world_->environmentRoot) {
-                hookSceneEnvRoot_.set("visible", world_->environmentRoot->visible);
+        if (sceneId_ == "meridian" && meridian_) {
+            if (pookoo::Node* environmentRoot = meridian_->environmentRoot()) {
+                hookSceneEnvRoot_.set("visible", environmentRoot->visible);
             }
-            if (world_->planet.root) {
-                hookScenePlanetRoot_.set("visible", world_->planet.root->visible);
-            }
-        } else if (sceneId_ == "orbit" && orbitWorld_) {
+            hookScenePlanetRoot_.set("visible", meridian_->planet().visible);
+        } else if (sceneId_ == "orbit" && orbit_) {
             hookSceneEnvRoot_.set("visible", false);
-            if (orbitWorld_->planetRoot) {
-                hookScenePlanetRoot_.set("visible", orbitWorld_->planetRoot->visible);
-            }
+            hookScenePlanetRoot_.set("visible", orbit_->planet().visible);
         }
     }
     if (flight_) {
@@ -2339,8 +2369,11 @@ void App::syncHookFacade() {
         hookFlight_.set("q", quatVal(flight_->q));
         hookFlight_.set("vel", vecVal(flight_->vel));
         hookFlight_.set("pos", vecVal(flight_->pos));
-        if (world_ && world_->rocket.root) {
-            hookFlightRoot_.set("position", vecVal(world_->rocket.root->position));
+        if (meridian_) {
+            Rocket& rocket = meridian_->rocket();
+            pookoo::Node* root = rocket.handles().root;
+            if (!root) root = &rocket;
+            hookFlightRoot_.set("position", vecVal(root->position));
         }
         hookFlightBoosters_.set("attached", flight_->boostersAttached());
         hookFlightBoosters_.set("active", flight_->boostersActive());
@@ -2382,20 +2415,32 @@ void App::debugEngineSetPaused(bool paused) {
 // ---------------------------------------------------------------------------
 
 void App::wireUi() {
-    auto bindPreset = [this](const std::vector<CameraPreset>& list, const char* container) {
-        for (const CameraPreset& p : list) {
+    // Camera tabs are bound from the DOM rather than from the scene preset
+    // lists: the scene objects are built lazily and the preset IDs live on the
+    // tab elements themselves.
+    auto bindPresets = [this](const char* container) {
+        val list = el(container);
+        if (list.isNull() || list.isUndefined()) return;
+        val tabs = list.call<val>("querySelectorAll", std::string("[data-preset]"));
+        const int count = tabs["length"].as<int>();
+        for (int i = 0; i < count; i++) {
+            val tab = tabs[i];
+            val dataset = tab["dataset"];
+            if (dataset.isNull() || dataset.isUndefined()) continue;
+            val preset = dataset["preset"];
+            if (preset.isNull() || preset.isUndefined()) continue;
             auto binding = std::make_unique<ClickBinding>();
             binding->app = this;
             binding->action = CLICK_CAM_TAB;
-            binding->preset = p.id;
+            binding->preset = preset.as<std::string>();
             ClickBinding* raw = binding.get();
             clickBindings_.emplace_back(std::move(binding));
-            const std::string sel = std::string("#") + container + " [data-preset=\"" + p.id + "\"]";
+            const std::string sel = std::string("#") + container + " [data-preset=\"" + raw->preset + "\"]";
             emscripten_set_click_callback(sel.c_str(), raw, true, buttonClickCb);
         }
     };
-    bindPreset(cameraPresets(), "cameraTabs");
-    bindPreset(orbitCameraPresets(), "orbitTabs");
+    bindPresets("cameraTabs");
+    bindPresets("orbitTabs");
 
     auto bind = [this](const char* selector, ClickAction action) {
         auto binding = std::make_unique<ClickBinding>();
@@ -2570,9 +2615,7 @@ bool buttonClickCb(int, const EmscriptenMouseEvent*, void* userData) {
             app->stopOrbitControl();
             break;
         case CLICK_ORBIT_BURN:
-            if (app->orbitWorld_ && app->orbitWorld_->controller) {
-                app->orbitWorld_->controller->toggleEngine();
-            }
+            if (OrbitPodController* controller = app->orbitController()) controller->toggleEngine();
             app->el("orbitBurnBtn").call<void>("blur");
             break;
     }
@@ -2682,30 +2725,31 @@ bool keyDownCb(int, const EmscriptenKeyboardEvent* event, void* userData) {
         return false;
     }
 
-    if (app->orbitControlMode_ && app->orbitWorld_ && app->orbitWorld_->controller) {
-        OrbitPodController* controller = app->orbitWorld_->controller;
-        if (isOrbitHeldKey(code)) {
-            app->orbitKeys_.insert(code);
-            app->syncOrbitInput();
+    if (app->orbitControlMode_) {
+        if (OrbitPodController* controller = app->orbitController()) {
+            if (isOrbitHeldKey(code)) {
+                app->orbitKeys_.insert(code);
+                app->syncOrbitInput();
+                app->syncHookFacade();
+                return true;
+            }
+            if (!event->repeat && isOrbitDiscreteKey(code)) {
+                if (code == "Space") controller->toggleEngine();
+                else if (code == "KeyT") controller->toggleSas();
+                else if (code == "KeyF") controller->cycleSasMode();
+                else if (code == "KeyR") controller->toggleRcs();
+                else if (code == "KeyZ") controller->setThrottle(1.0f);
+                else if (code == "KeyX") controller->setThrottle(0.0f);
+                else if (code == "Comma") controller->stepTimeWarp(-1);
+                else if (code == "Period") controller->stepTimeWarp(1);
+                else if (code == "Backspace") controller->resetOrbit();
+                else if (code == "Escape") app->setPaused(!app->paused_, false);
+                else if (code == "KeyH") app->setHudHidden(!app->bodyHas("hud-hidden"));
+            }
             app->syncHookFacade();
-            return true;
+            if (isOrbitHeldKey(code) || isOrbitDiscreteKey(code)) return true;
+            return false;
         }
-        if (!event->repeat && isOrbitDiscreteKey(code)) {
-            if (code == "Space") controller->toggleEngine();
-            else if (code == "KeyT") controller->toggleSas();
-            else if (code == "KeyF") controller->cycleSasMode();
-            else if (code == "KeyR") controller->toggleRcs();
-            else if (code == "KeyZ") controller->setThrottle(1.0f);
-            else if (code == "KeyX") controller->setThrottle(0.0f);
-            else if (code == "Comma") controller->stepTimeWarp(-1);
-            else if (code == "Period") controller->stepTimeWarp(1);
-            else if (code == "Backspace") controller->resetOrbit();
-            else if (code == "Escape") app->setPaused(!app->paused_, false);
-            else if (code == "KeyH") app->setHudHidden(!app->bodyHas("hud-hidden"));
-        }
-        app->syncHookFacade();
-        if (isOrbitHeldKey(code) || isOrbitDiscreteKey(code)) return true;
-        return false;
     }
 
     if (event->ctrlKey || event->metaKey || event->altKey) return false;

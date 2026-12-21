@@ -1,0 +1,230 @@
+// Long Ascent — Rocket Pod in Orbit scene (C++ implementation).
+//
+// A free-flying crewed rocket pod (RP-01) keeps station in low orbit above the
+// 600 km Earth globe: a ceramic command capsule with crew windows and a
+// docking collar sits on a gold-foil service module, two solar wings and a
+// single vacuum engine. The planet turns beneath it while the pod makes a
+// slow roll, and a navigation strobe pulses on the capsule shoulder.
+//
+// World units are metres, Y is up. The planet centre sits at y = -PLANET_RADIUS
+// so the pod lives at y = ORBIT_ALTITUDE and the scaled-space planet shader
+// reads the camera's altitude directly, exactly as it does at the end of a
+// Long Ascent flight. The globe itself is textured from NASA Blue Marble day
+// and night imagery with a separate satellite cloud layer.
+#include "game/scenes/orbit/orbit_scene.hpp"
+
+#include <memory>
+#include <vector>
+
+#include <emscripten.h>
+
+#include "game/core/world_constants.hpp"
+#include "game/objects/nerid_planet/nerid_planet.hpp"
+#include "game/objects/rocket_pod/rocket_pod.hpp"
+#include "game/scenes/orbit/orbit_controller.hpp"
+#include "materials/earth_material.hpp"
+#include "orbit_constants.hpp"
+#include "textures/earth_textures.hpp"
+#include "pookoo/material.hpp"
+#include "pookoo/scene.hpp"
+
+namespace game {
+
+using namespace pookoo;
+
+OrbitScene::OrbitScene() : GameScene("Rocket Pod in Orbit") {
+    Scene& world = scene();
+
+    // The sun sits off to the right-front of the default framing: the pod's
+    // sunward flank is bright, the planet carries a terminator across its
+    // nightside, and the empty sky is black enough for the stars to read.
+    world.sky.azimuth = 1.95f;
+    world.sky.elevation = 26.0f;
+    world.sky.sunColor = {1.0f, 0.95f, 0.88f};
+    world.sky.directIntensity = 7.6f;
+    world.sky.skyIntensity = 0.032f;
+    world.sky.mieScale = 0.55f;
+    world.sky.rayleighScale = 1.25f;
+    world.sky.mieG = 0.78f;
+    world.sky.sunAngularRadius = 0.0072f;
+    world.sky.sunDiskIntensity = 180.0f;
+    world.sky.sunDiskScale = 1.0f;
+    // No atmosphere deck: the volumetric cloud pass retires and the planet's
+    // own painted cloud field carries the weather.
+    world.sky.cloudCoverage = 0.0f;
+    world.sky.cloudDensity = 0.0f;
+    world.sky.cloudThickness = 0.0f;
+    world.sky.cloudSpeed = 0.0f;
+    world.sky.cirrus = 0.0f;
+    world.sky.cloudOffset = {0.0f, 0.0f};
+    world.sky.horizonHaze = 0.0f;
+    world.sky.starIntensity = 1.95f;
+
+    world.fog.density = 0.0f;
+    world.fog.heightFalloff = 0.0005f;
+    world.fog.maxOpacity = 0.0f;
+    world.fog.sunScatter = 0.0f;
+    world.fog.color = {0.02f, 0.03f, 0.05f};
+
+    world.post.exposure = 0.82f;
+    world.post.bloomIntensity = 0.56f;
+    world.post.bloomThreshold = 1.0f;
+    world.post.bloomKnee = 0.5f;
+    world.post.saturation = 1.10f;
+    world.post.contrast = 0.22f;
+    world.post.vignette = 0.28f;
+    world.post.grain = 0.012f;
+    world.post.chromaticAberration = 0.0006f;
+    world.post.flare = 0.7f;
+
+    world.time = 0.0f;
+    world.camera.near = 0.8f;
+    world.camera.far = PLANET_VIEW_FAR;
+
+    // ---- The turning Earth globe -----------------------------------------
+    TextureAsset* earthDay = orbit::earthCanvasTexture("day", true, "earth-day-nasa");
+    TextureAsset* earthClouds = orbit::earthCanvasTexture("clouds", false, "earth-clouds");
+    TextureAsset* earthNight = orbit::earthCanvasTexture("night", true, "earth-night");
+    const bool realEarth = earthDay && earthClouds && earthNight;
+
+    // When the satellite maps load, skip generating the procedural Nerid
+    // atlas and give the planet the Earth material. When they fail, generate
+    // the atlas so the shared-mask fallback below still has its day/night maps.
+    NeridPlanet& planet = realEarth
+        ? createObject<NeridPlanet>(true, false)
+        : createObject<NeridPlanet>(true, true);
+    planet_ = &planet;
+    Mesh* surface = planet.surface();
+    Mesh* atmosphere = planet.atmosphere();
+
+    if (surface && surface->material) {
+        if (realEarth) {
+            planet.setSurfaceMaterial(orbit::buildEarthMaterial(earthDay, earthClouds, earthNight));
+            // The image pixels now live in wasm-side TextureAssets; release the
+            // page canvases so the 4096 map is not held twice.
+            EM_ASM({ try { if (window.__earthAssets) window.__earthAssets.canvases = null; } catch (_) {} });
+        } else {
+            orbit::applyOrbitFallbackMaterial(surface->material);
+        }
+    }
+
+    // Spin the globe around its geographic pole rather than around the world
+    // up axis. The tilt puts the Sahara and Mediterranean under the pod at
+    // start-up, with Europe toward the horizon. The surface and atmosphere
+    // meshes are moved under this tilt/spin pair and stay centred on the
+    // planet's centre at y = -PLANET_RADIUS.
+    Node* earthTilt = new Node("orbit-earth-tilt");
+    Node* earthSpin = new Node("orbit-earth-spin");
+    earthTilt_ = earthTilt;
+    earthSpin_ = earthSpin;
+    if (surface && atmosphere) {
+        planet.rotation = {0.0f, 0.0f, 0.0f};
+        earthTilt->position = {0.0f, -PLANET_RADIUS, 0.0f};
+        earthTilt->rotation = {orbit::EARTH_TILT - PI / 2.0f, 0.0f, 0.0f};
+        earthSpin->rotation = {0.0f, orbit::EARTH_SPIN_START, 0.0f};
+        planet.remove(surface);
+        planet.remove(atmosphere);
+        surface->position = {0.0f, 0.0f, 0.0f};
+        surface->rotation = {0.0f, 0.0f, 0.0f};
+        atmosphere->position = {0.0f, 0.0f, 0.0f};
+        atmosphere->rotation = {0.0f, 0.0f, 0.0f};
+        earthSpin->add(surface);
+        earthSpin->add(atmosphere);
+        earthTilt->add(earthSpin);
+        planet.add(earthTilt);
+        surface->dynamic = true;
+        // The shared 70 km additive shell is sized for the high-altitude flight
+        // hand-off. Seen from low orbit it reads as a second blue disc hovering
+        // above the globe, so the planet shader's own limb haze is the airglow.
+        atmosphere->visible = false;
+    }
+
+    // ---- The rocket pod ---------------------------------------------------
+    RocketPod& pod = createObject<RocketPod>();
+    pod_ = &pod;
+    pod.position = {0.0f, ORBIT_ALTITUDE, 0.0f};
+    pod.rotation = {orbit::POD_PITCH_START, orbit::POD_YAW_START, orbit::POD_ROLL_START};
+
+    // A cool planet-shine fill under the pod keeps the shaded service module
+    // and nozzle readable without flattening the single-sun key light.
+    world.addPointLight(PointLight{"orbit-planetshine", {1.5f, ORBIT_ALTITUDE - 8.0f, 4.0f},
+                                   colorHex("#6f8fd4"), 70.0f, 30.0f});
+    world.addPointLight(PointLight{"orbit-rim", {-5.0f, ORBIT_ALTITUDE + 2.5f, -3.0f},
+                                   colorHex("#ffb377"), 9.0f, 20.0f});
+    engineLightIndex_ = int(world.pointLights.size());
+    world.addPointLight(PointLight{"orbit-engine", {0.0f, ORBIT_ALTITUDE - 4.0f, 0.0f},
+                                   colorHex("#b9d4ff"), 0.0f, 18.0f});
+
+    // Tight self-shadow bounds: a pod-sized sun map gives crisp contact
+    // shadows on the capsule, tanks and solar-wing roots. The large default
+    // padding is meant for the launch complex, not a ten-metre vehicle.
+    world.shadowBounds.min = {-5.5f, ORBIT_ALTITUDE - 3.9f, -2.2f};
+    world.shadowBounds.max = {5.5f, ORBIT_ALTITUDE + 3.8f, 2.2f};
+    world.shadowPadXZ = 1.4f;
+    world.shadowPadY = 1.2f;
+    world.hasShadowBounds = true;
+
+    const CameraPreset& hero = cameraPresets()[0];
+    world.camera.setPose(hero.position, hero.target, hero.fovY);
+
+    controller_ = std::make_unique<OrbitPodController>(*this);
+}
+
+OrbitScene::~OrbitScene() = default;
+
+const std::vector<CameraPreset>& OrbitScene::cameraPresets() const {
+    static const std::vector<CameraPreset> presets = {
+        {"orbit", "Orbit", "EARTH · LOW ORBIT", "Rocket Pod in Orbit", "40 KM · STABLE ORBIT",
+         "A crewed rocket pod keeps station 40 kilometres above Earth, its ceramic capsule, gold-foil service module and vacuum engine turned toward the sun.",
+         {11.0f, ORBIT_ALTITUDE + 8.65f, 14.0f}, {0.0f, ORBIT_ALTITUDE + 0.15f, 0.0f}, 46.0f,
+         {0.012f, 0.006f, 0.035f}},
+        {"limb", "Limb", "ORBITAL MORNING · THE LIMB", "The Blue Limb", "HORIZON · 1,050 KM",
+         "Airglow traces the planet's edge while open ocean and island chains slide beneath the pod's solar wings.",
+         {9.0f, ORBIT_ALTITUDE + 8.65f, 9.5f}, {0.0f, ORBIT_ALTITUDE + 0.15f, 0.0f}, 44.0f,
+         {0.010f, 0.006f, 0.030f}},
+        {"pod", "Pod", "RP-01 · CREW VEHICLE", "Rocket Pod RP-01", "CREW OF THREE · NOMINAL",
+         "Docking collar, four crew windows, RCS quads and a gold-foil service module, wrapped around a single vacuum engine.",
+         {5.2f, ORBIT_ALTITUDE + 4.35f, 6.8f}, {0.0f, ORBIT_ALTITUDE + 0.0f, 0.0f}, 46.0f,
+         {0.009f, 0.006f, 0.030f}},
+        {"planet", "Planet", "EARTH · LOW-ORBIT VIEW", "Earth from Low Orbit", "DAYSIDE · WEATHER",
+         "The globe turns under the pod: real coastlines, weather systems and the lights of the night side beyond the terminator.",
+         {18.0f, ORBIT_ALTITUDE + 25.0f, 21.0f}, {0.0f, ORBIT_ALTITUDE + 0.15f, 0.0f}, 47.0f,
+         {0.008f, 0.005f, 0.035f}},
+        {"terminator", "Terminator", "SHADOW SIDE · ORBITAL DAWN", "Terminator Pass", "CITY LIGHTS · ORBIT NIGHT",
+         "The pod crosses the terminator, city lights waking beneath broken cloud as the blue limb fades into the stars.",
+         {-9.0f, ORBIT_ALTITUDE + 12.0f, 10.0f}, {0.0f, ORBIT_ALTITUDE + 0.10f, 0.0f}, 44.0f,
+         {0.011f, 0.006f, 0.030f}},
+    };
+    return presets;
+}
+
+void OrbitScene::update(float dt, float time) {
+    GameScene::update(dt, time);
+    if (controller_) controller_->update(dt);
+}
+
+OrbitPodController& OrbitScene::controller() noexcept {
+    return *controller_;
+}
+
+const OrbitPodController& OrbitScene::controller() const noexcept {
+    return *controller_;
+}
+
+RocketPod& OrbitScene::pod() noexcept {
+    return *pod_;
+}
+
+const RocketPod& OrbitScene::pod() const noexcept {
+    return *pod_;
+}
+
+NeridPlanet& OrbitScene::planet() noexcept {
+    return *planet_;
+}
+
+const NeridPlanet& OrbitScene::planet() const noexcept {
+    return *planet_;
+}
+
+} // namespace game

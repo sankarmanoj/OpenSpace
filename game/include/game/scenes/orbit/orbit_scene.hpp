@@ -30,9 +30,19 @@ public:
     NeridPlanet& planet() noexcept;
     const NeridPlanet& planet() const noexcept;
 
+    /** Spin node the planet surface/atmosphere are parented under. */
+    pookoo::Node* earthSpin() const noexcept { return earthSpin_; }
+    /** Tilt node above the spin node. */
+    pookoo::Node* earthTilt() const noexcept { return earthTilt_; }
+    /** Scene point-light index of the engine light. */
+    int engineLightIndex() const noexcept { return engineLightIndex_; }
+
 private:
     NeridPlanet* planet_ = nullptr;
     RocketPod* pod_ = nullptr;
+    pookoo::Node* earthTilt_ = nullptr;
+    pookoo::Node* earthSpin_ = nullptr;
+    int engineLightIndex_ = -1;
     std::unique_ptr<OrbitPodController> controller_;
 };
 

@@ -33,12 +33,10 @@ if [[ "$DEV" == "1" ]]; then
   EXTRA_FLAGS=(-sASSERTIONS=2 -sSAFE_HEAP=1)
 fi
 
-SOURCES=(
-  src/scenes/meridian/meridian.cpp
-  src/scenes/orbit/orbit.cpp
-  src/flight/flight.cpp
-  src/ui/app.cpp
-)
+SOURCES=()
+while IFS= read -r source; do
+  SOURCES+=("$source")
+done < <(find "$ROOT/src" -name '*.cpp' | sort)
 
 echo "==> Compiling and linking Long Ascent"
 EM_CACHE="$WORKSPACE/.emcache" em++ \
@@ -49,7 +47,8 @@ EM_CACHE="$WORKSPACE/.emcache" em++ \
   "${EXTRA_FLAGS[@]}" \
   -I"$WORKSPACE/pookoo/include" \
   -I"$ROOT/include" \
-  "${SOURCES[@]/#/$ROOT/}" \
+  -I"$ROOT/src" \
+  "${SOURCES[@]}" \
   "$PORT" \
   -o "$OUT_DIR/long-ascent.js" \
   -sENVIRONMENT=web \

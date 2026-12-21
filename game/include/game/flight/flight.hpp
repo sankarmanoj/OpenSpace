@@ -4,15 +4,20 @@
 #include <array>
 #include <functional>
 #include <string>
+#include <utility>
 #include <vector>
 
-#include "game/meridian.hpp"
+#include "game/core/world_constants.hpp"
+#include "game/objects/rocket/rocket.hpp"
 #include "pookoo/canvas2d.hpp"
 #include "pookoo/math.hpp"
 
 namespace game {
 
 using namespace pookoo;
+
+class MeridianScene;
+class NeridPlanet;
 
 inline constexpr float TARGET_ALTITUDE = 100000.0f;
 
@@ -126,7 +131,8 @@ struct NavballState {
 
 class RocketFlight {
 public:
-    explicit RocketFlight(MeridianWorld* world, FlightEventCallback onEvent = {});
+    explicit RocketFlight(MeridianScene& scene, FlightEventCallback onEvent = {});
+    void setEventCallback(FlightEventCallback onEvent) { onEvent_ = std::move(onEvent); }
 
     // Lifecycle.
     void reset();
@@ -249,11 +255,11 @@ private:
     void updateComReference();
     void detachNode(Node* node, const Vec3& exit, const Vec3& kick, float spinScale, float spinY);
 
-    MeridianWorld* world_ = nullptr;
+    MeridianScene* owner_ = nullptr;
     Scene* scene_ = nullptr;
     RocketHandles rocket_;
     Node* environmentRoot_ = nullptr;
-    PlanetHandles* planet_ = nullptr;
+    NeridPlanet* planet_ = nullptr;
     FxSystem* smoke_ = nullptr;
     PointLight* light_ = nullptr;
     FlightEventCallback onEvent_;
@@ -306,8 +312,5 @@ private:
         bool throttleDown = false;
     } controls_;
 };
-
-/** Draws the navball into an existing canvas (app-owned HUD canvas). */
-void drawNavball(Canvas2D& canvas, const NavballState& state);
 
 } // namespace game

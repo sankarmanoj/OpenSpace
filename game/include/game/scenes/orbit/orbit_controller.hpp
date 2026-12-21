@@ -1,32 +1,19 @@
-// Long Ascent — Rocket Pod in Orbit scene (C++ game code).
+// Long Ascent — manual RCS/orbit controller for the Rocket Pod in Orbit scene.
 #pragma once
 
 #include <functional>
 #include <string>
-#include <vector>
 
-#include "game/flight.hpp"
-#include "game/meridian.hpp"
+#include "game/flight/flight.hpp"
+#include "game/core/world_constants.hpp"
 #include "pookoo/scene.hpp"
 
 namespace game {
 
+class OrbitScene;
+
 /** Low orbit altitude above the 600 km globe, in metres. */
 inline constexpr float ORBIT_ALTITUDE = 40000.0f;
-
-class OrbitPodController;
-
-struct OrbitWorld {
-    Scene* scene = nullptr;
-    PlanetHandles planet;
-    Node* planetRoot = nullptr;
-    Node* podRoot = nullptr;
-    Node* earthSpin = nullptr;
-    Node* engineFlame = nullptr;
-    int engineLightIndex = -1;
-    Material* beaconMaterial = nullptr;
-    OrbitPodController* controller = nullptr;
-};
 
 struct OrbitEvent {
     std::string type;
@@ -42,7 +29,7 @@ struct OrbitEvent {
  */
 class OrbitPodController {
 public:
-    explicit OrbitPodController(OrbitWorld* world);
+    explicit OrbitPodController(OrbitScene& scene);
 
     void setEventCallback(std::function<void(const OrbitEvent&)> cb);
     void update(float dt);
@@ -84,7 +71,7 @@ public:
     float thrustAcceleration() const;
     NavballState navballState() const;
     FlightAttitude attitudeInfo() const;
-    Quat orientation() const { return q_; }
+    pookoo::Quat orientation() const { return q_; }
 
 private:
     struct Controls {
@@ -109,29 +96,27 @@ private:
 
     Elements elements() const;
     void updateAttitude(float h);
-    bool sasTarget(Vec3* out) const;
+    bool sasTarget(pookoo::Vec3* out) const;
     bool integrateOrbit(float h, float radialAccel, float tangentialAccel);
     void updateVisuals(float dt);
     void resetOrbitState();
     void clearControls();
     void emit(const std::string& type, const std::string& title, const std::string& detail);
 
-    OrbitWorld* world_ = nullptr;
-    Scene* scene_ = nullptr;
-    Node* podRoot_ = nullptr;
-    Node* earthSpin_ = nullptr;
-    Node* flame_ = nullptr;
+    OrbitScene* scene_ = nullptr;
+    pookoo::Scene* engineScene_ = nullptr;
+    pookoo::Node* podRoot_ = nullptr;
+    pookoo::Node* earthSpin_ = nullptr;
+    pookoo::Node* flame_ = nullptr;
     int engineLightIndex_ = -1;
 
     bool active_ = false;
     float idleTime_ = 0.0f;
     float earthPhase_ = 0.0f;
 
-    Quat q_{0.0f, 0.0f, 0.0f, 1.0f};
-    Vec3 omega_{0.0f, 0.0f, 0.0f};
+    pookoo::Quat q_{0.0f, 0.0f, 0.0f, 1.0f};
+    pookoo::Vec3 omega_{0.0f, 0.0f, 0.0f};
 
-    // Planar orbit state: radius, radial velocity, prograde velocity and the
-    // accumulated prograde angle (used for the apparent Earth rotation).
     float r_ = PLANET_RADIUS + ORBIT_ALTITUDE;
     float vr_ = 0.0f;
     float vt_ = 0.0f;
@@ -152,11 +137,5 @@ private:
     Controls controls_;
     std::function<void(const OrbitEvent&)> onEvent_;
 };
-
-/** Builds the free-flying rocket pod scene in low Earth orbit. Caller owns the returned world. */
-OrbitWorld* buildOrbitScene();
-
-/** Camera framings for the orbit scene. */
-const std::vector<CameraPreset>& orbitCameraPresets();
 
 } // namespace game
