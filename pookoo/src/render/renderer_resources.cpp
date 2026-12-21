@@ -285,6 +285,7 @@ std::array<WGPUTextureView, 4> Renderer::Impl::texturesFor(Material* material) {
 std::string Renderer::Impl::pipelineKeyFor(Material* material) {
     if (!material) return "pbr";
     if (material->shader == "flame") return "flame";
+    if (material->shader == "plume") return "plume";
     if (material->shader == "atmosphere") return "atmosphere";
     if (material->transparent) return "pbrTransparent";
     if (material->shader == "foliage") return "foliage";
@@ -297,6 +298,7 @@ std::string Renderer::Impl::pipelineKeyFor(Material* material) {
 
 WGPURenderPipeline Renderer::Impl::pipelineFor(const std::string& key) {
     if (key == "flame") return pipelines.flame;
+    if (key == "plume") return pipelines.plume;
     if (key == "atmosphere") return pipelines.atmosphere;
     if (key == "pbrTransparent") return pipelines.pbrTransparent;
     if (key == "foliage") return pipelines.foliage;

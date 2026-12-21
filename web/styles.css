@@ -919,6 +919,49 @@ body.orbit-control-mode .top-actions { margin-left: auto; }
 .orbit-panel .flight-kicker { color: var(--cool); }
 .orbit-panel .flight-panel-head { align-items: flex-start; }
 .orbit-panel .flight-keys { gap: 6px 11px; }
+.orbit-map-toggle {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  margin-top: 11px;
+  padding: 8px 11px;
+  border: 1px solid rgba(143, 214, 255, 0.22);
+  border-radius: 11px;
+  background: rgba(42, 107, 168, 0.12);
+  color: var(--cool);
+  font-family: var(--mono);
+  font-size: 8px;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+.orbit-map-toggle kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  border: 1px solid rgba(143, 214, 255, 0.28);
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.06);
+  font-family: var(--mono);
+  font-size: 7px;
+  color: var(--ink);
+}
+.orbit-map-toggle:hover {
+  background: rgba(42, 107, 168, 0.24);
+  border-color: rgba(143, 214, 255, 0.45);
+}
+.orbit-map-toggle.is-on {
+  background: rgba(42, 107, 168, 0.36);
+  border-color: rgba(143, 214, 255, 0.62);
+  color: var(--ink);
+  box-shadow: inset 0 0 18px rgba(93, 176, 255, 0.16);
+}
+
 .orbit-warp {
   flex: none;
   padding: 4px 9px;

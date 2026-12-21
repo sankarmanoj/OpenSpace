@@ -635,15 +635,26 @@ struct SkyFSOut {
 @fragment
 fn fs_sky(input: SkyVSOut) -> SkyFSOut {
   let ndc = vec2<f32>(input.uv.x * 2.0 - 1.0, 1.0 - input.uv.y * 2.0);
-  let farPoint = F.invViewProj * vec4<f32>(ndc, 1.0, 1.0);
-  let dir = normalize(farPoint.xyz / farPoint.w - F.cameraPos.xyz);
+  // Build the world ray from the projection and the view rotation only. The
+  // old inverse-view-projection path subtracts a far-plane point from the
+  // camera position every frame; at orbital altitudes that translation can
+  // perturb the direction and makes the procedural star field shimmer while
+  // the camera tracks an altitude-changing craft. A rotation-only ray is
+  // exactly translation-invariant, so the stars stay fixed as the engine
+  // burns and the camera follows the pod's altitude.
+  let cameraDir = vec3<f32>(ndc.x / F.proj[0][0], ndc.y / F.proj[1][1], -1.0);
+  let dir = normalize(vec3<f32>(
+    dot(F.view[0].xyz, cameraDir),
+    dot(F.view[1].xyz, cameraDir),
+    dot(F.view[2].xyz, cameraDir)
+  ));
   let cfg = skyConfig(F.cameraPos.xyz);
   // Volumetric clouds are composited by the renderer's cloud pass after the
   // opaque scene; the background carries only the clear atmosphere.
   let col = skyRadianceClear(dir, cfg);
   var out: SkyFSOut;
   // A little blue-noise-like dithering removes banding in the subtle gradients.
-  let dither = (hash12(input.pos.xy + F.cameraPos.w * 60.0) - 0.5) / 255.0;
+  let dither = (hash12(input.pos.xy) - 0.5) / 255.0;
   out.color = vec4<f32>(max(col + dither, vec3<f32>(0.0)), 1.0);
   out.viewZ = 60000.0;
   return out;
@@ -2574,6 +2585,31 @@ fn fs_flame(input: VSOut) -> @location(0) vec4<f32> {
   var col = O.emissive.rgb * O.emissive.w * (0.78 + 0.45 * wob);
   let hot = smoothstep(0.15, 0.7, v);
   col = mix(col, col * vec3<f32>(1.45, 1.20, 0.92), hot);
+  return vec4<f32>(col, alpha);
+}
+
+// Vacuum-engine plume. A soft, view-angle-faded exhaust shell with a slow
+// turbulent break-up; the hot core adds subtle shock diamonds near the nozzle.
+// Unlike fs_flame (used by the atmospheric launch vehicle) this deliberately
+// avoids high-frequency flicker, which read as a strobing "sparkle" against
+// the orbital star field. Material extras: x shock strength, y tail falloff,
+// z turbulence depth, w edge softness.
+@fragment
+fn fs_plume(input: VSOut) -> @location(0) vec4<f32> {
+  let t = F.cameraPos.w;
+  let v = clamp(input.uv.y, 0.0, 1.0);
+  let V = normalize(F.cameraPos.xyz - input.worldPos);
+  let N = normalize(input.worldNormal);
+  let facing = abs(dot(N, V));
+  let soft = smoothstep(0.0, max(O.extras.w, 0.05), facing);
+  let axial = smoothstep(0.0, 0.035, v) * pow(max(1.0 - v, 0.0), max(O.extras.y, 0.25));
+  let turbulent = noise2(vec2<f32>(input.uv.x * 5.0 + t * 0.35, v * 3.2 - t * 0.65));
+  let breakUp = 1.0 - O.extras.z * (1.0 - (0.65 + 0.35 * turbulent));
+  let shockPhase = fract(v * 4.25);
+  let shock = pow(max(0.0, cos(shockPhase * 6.2831853)), 8.0) * (1.0 - smoothstep(0.0, 0.55, v));
+  let boost = 1.0 + O.extras.x * shock;
+  let alpha = clamp(O.baseColor.w * axial * soft * breakUp * boost, 0.0, 1.0);
+  let col = O.emissive.rgb * O.emissive.w * (0.80 + 0.20 * turbulent);
   return vec4<f32>(col, alpha);
 }
 

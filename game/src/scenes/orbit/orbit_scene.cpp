@@ -20,6 +20,7 @@
 
 #include "game/core/world_constants.hpp"
 #include "game/objects/nerid_planet/nerid_planet.hpp"
+#include "game/objects/orbit_map/orbit_map.hpp"
 #include "game/objects/rocket_pod/rocket_pod.hpp"
 #include "game/scenes/orbit/orbit_controller.hpp"
 #include "materials/earth_material.hpp"
@@ -145,6 +146,10 @@ OrbitScene::OrbitScene() : GameScene("Rocket Pod in Orbit") {
     pod.position = {0.0f, ORBIT_ALTITUDE, 0.0f};
     pod.rotation = {orbit::POD_PITCH_START, orbit::POD_YAW_START, orbit::POD_ROLL_START};
 
+    OrbitMap& map = createObject<OrbitMap>();
+    orbitMap_ = &map;
+    map.position = {0.0f, -PLANET_RADIUS, 0.0f};
+
     // A cool planet-shine fill under the pod keeps the shaded service module
     // and nozzle readable without flattening the single-sun key light.
     world.addPointLight(PointLight{"orbit-planetshine", {1.5f, ORBIT_ALTITUDE - 8.0f, 4.0f},
@@ -194,6 +199,10 @@ const std::vector<CameraPreset>& OrbitScene::cameraPresets() const {
          "The pod crosses the terminator, city lights waking beneath broken cloud as the blue limb fades into the stars.",
          {-9.0f, ORBIT_ALTITUDE + 12.0f, 10.0f}, {0.0f, ORBIT_ALTITUDE + 0.10f, 0.0f}, 44.0f,
          {0.011f, 0.006f, 0.030f}},
+        {"map", "Map", "EARTH · ORBIT MAP", "The Complete Orbit", "APOAPSIS · PERIAPSIS · RP-01",
+         "The full orbital ellipse around Earth, with the pod, apoapsis and periapsis marked.",
+         {0.0f, -PLANET_RADIUS + 220000.0f, 2050000.0f}, {0.0f, -PLANET_RADIUS, 0.0f}, 50.0f,
+         {0.004f, 0.002f, 0.04f}},
     };
     return presets;
 }
@@ -201,6 +210,7 @@ const std::vector<CameraPreset>& OrbitScene::cameraPresets() const {
 void OrbitScene::update(float dt, float time) {
     GameScene::update(dt, time);
     if (controller_) controller_->update(dt);
+    if (mapView_) syncOrbitMap();
 }
 
 OrbitPodController& OrbitScene::controller() noexcept {
@@ -225,6 +235,33 @@ NeridPlanet& OrbitScene::planet() noexcept {
 
 const NeridPlanet& OrbitScene::planet() const noexcept {
     return *planet_;
+}
+
+OrbitMap& OrbitScene::orbitMap() noexcept {
+    return *orbitMap_;
+}
+
+const OrbitMap& OrbitScene::orbitMap() const noexcept {
+    return *orbitMap_;
+}
+
+void OrbitScene::setMapView(bool visible) noexcept {
+    mapView_ = visible;
+    if (orbitMap_) orbitMap_->visible = visible;
+    if (visible) {
+        // The map camera sits far enough out to frame the whole orbit; widen
+        // the depth range so the far side of the planet is not clipped.
+        scene_.camera.near = 10.0f;
+        scene_.camera.far = 8000000.0f;
+    } else {
+        scene_.camera.near = 0.8f;
+        scene_.camera.far = PLANET_VIEW_FAR;
+    }
+}
+
+void OrbitScene::syncOrbitMap() {
+    if (!orbitMap_ || !controller_) return;
+    orbitMap_->sync(controller_->orbitDisplay(), scene_.camera);
 }
 
 } // namespace game

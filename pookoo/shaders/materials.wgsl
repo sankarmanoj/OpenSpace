@@ -504,6 +504,31 @@ fn fs_flame(input: VSOut) -> @location(0) vec4<f32> {
   return vec4<f32>(col, alpha);
 }
 
+// Vacuum-engine plume. A soft, view-angle-faded exhaust shell with a slow
+// turbulent break-up; the hot core adds subtle shock diamonds near the nozzle.
+// Unlike fs_flame (used by the atmospheric launch vehicle) this deliberately
+// avoids high-frequency flicker, which read as a strobing "sparkle" against
+// the orbital star field. Material extras: x shock strength, y tail falloff,
+// z turbulence depth, w edge softness.
+@fragment
+fn fs_plume(input: VSOut) -> @location(0) vec4<f32> {
+  let t = F.cameraPos.w;
+  let v = clamp(input.uv.y, 0.0, 1.0);
+  let V = normalize(F.cameraPos.xyz - input.worldPos);
+  let N = normalize(input.worldNormal);
+  let facing = abs(dot(N, V));
+  let soft = smoothstep(0.0, max(O.extras.w, 0.05), facing);
+  let axial = smoothstep(0.0, 0.035, v) * pow(max(1.0 - v, 0.0), max(O.extras.y, 0.25));
+  let turbulent = noise2(vec2<f32>(input.uv.x * 5.0 + t * 0.35, v * 3.2 - t * 0.65));
+  let breakUp = 1.0 - O.extras.z * (1.0 - (0.65 + 0.35 * turbulent));
+  let shockPhase = fract(v * 4.25);
+  let shock = pow(max(0.0, cos(shockPhase * 6.2831853)), 8.0) * (1.0 - smoothstep(0.0, 0.55, v));
+  let boost = 1.0 + O.extras.x * shock;
+  let alpha = clamp(O.baseColor.w * axial * soft * breakUp * boost, 0.0, 1.0);
+  let col = O.emissive.rgb * O.emissive.w * (0.80 + 0.20 * turbulent);
+  return vec4<f32>(col, alpha);
+}
+
 @fragment
 fn fs_terrain(input: VSOut) -> MRT {
   let s = buildTerrainSurface(input);

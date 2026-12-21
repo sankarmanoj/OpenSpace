@@ -138,6 +138,7 @@ struct Renderer::Impl {
         WGPURenderPipeline planet = nullptr;
         WGPURenderPipeline atmosphere = nullptr;
         WGPURenderPipeline flame = nullptr;
+        WGPURenderPipeline plume = nullptr;
         WGPURenderPipeline pbrTransparent = nullptr;
         WGPURenderPipeline sky = nullptr;
         WGPURenderPipeline cloud = nullptr;

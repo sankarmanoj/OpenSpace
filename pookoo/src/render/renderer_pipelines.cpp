@@ -339,6 +339,7 @@ void Renderer::Impl::createPipelines() {
     };
     pipelines.atmosphere = additive("pookoo-atmosphere", "fs_atmosphere", WGPUCullMode_Back);
     pipelines.flame = additive("pookoo-flame", "fs_flame", WGPUCullMode_None);
+    pipelines.plume = additive("pookoo-plume", "fs_plume", WGPUCullMode_None);
 
     WGPUColorTargetState singleHdr = WGPU_COLOR_TARGET_STATE_INIT;
     singleHdr.format = WGPUTextureFormat_RGBA16Float;

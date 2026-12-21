@@ -10,6 +10,7 @@
 namespace game {
 
 class NeridPlanet;
+class OrbitMap;
 class OrbitPodController;
 class RocketPod;
 
@@ -30,6 +31,16 @@ public:
     NeridPlanet& planet() noexcept;
     const NeridPlanet& planet() const noexcept;
 
+    OrbitMap& orbitMap() noexcept;
+    const OrbitMap& orbitMap() const noexcept;
+
+    /** Show/hide the full-orbit map overlay and set the wide map clipping range. */
+    void setMapView(bool visible) noexcept;
+    bool mapView() const noexcept { return mapView_; }
+
+    /** Refresh the orbit overlay with the latest elements and camera pose. */
+    void syncOrbitMap();
+
     /** Spin node the planet surface/atmosphere are parented under. */
     pookoo::Node* earthSpin() const noexcept { return earthSpin_; }
     /** Tilt node above the spin node. */
@@ -40,6 +51,8 @@ public:
 private:
     NeridPlanet* planet_ = nullptr;
     RocketPod* pod_ = nullptr;
+    OrbitMap* orbitMap_ = nullptr;
+    bool mapView_ = false;
     pookoo::Node* earthTilt_ = nullptr;
     pookoo::Node* earthSpin_ = nullptr;
     int engineLightIndex_ = -1;

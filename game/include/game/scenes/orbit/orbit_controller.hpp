@@ -6,6 +6,7 @@
 
 #include "game/flight/flight.hpp"
 #include "game/core/world_constants.hpp"
+#include "game/scenes/orbit/orbit_display.hpp"
 #include "pookoo/scene.hpp"
 
 namespace game {
@@ -57,6 +58,8 @@ public:
     float apoapsisAltitude() const;
     float periapsisAltitude() const;
     float orbitalPeriod() const;
+    /** Snapshot of the current projected orbit for the orbit-map view. */
+    OrbitDisplay orbitDisplay() const;
     float throttle() const { return throttle_; }
     float propellant() const { return propellant_; }
     float propellantFraction() const;

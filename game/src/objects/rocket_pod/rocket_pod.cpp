@@ -218,31 +218,35 @@ void buildPod(Node* podRoot, const orbit::PodMaterials& m) {
 }
 
 // Additive vacuum plume: a compact blue-white core inside a wide, faint
-// expansion cone. The node starts hidden and the controller scales it with
-// throttle; both meshes are dynamic so they follow the pod's attitude.
+// expansion cone. The new plume shader softens the shell at its silhouette
+// and fades it along the flow instead of pulsing; the node starts hidden and
+// the controller scales it with throttle. Both meshes are dynamic so they
+// follow the pod's attitude.
 Node* buildEngineFlame(Node* podRoot) {
     Material* hot = material("orbit-engine-flame-hot")
-        .shader("flame").color("#e8f4ff").emissive("#c2e2ff").emissiveIntensity(22.0f)
-        .transparent(true).opacity(0.92f).shadows(false, false).side("double").build();
+        .shader("plume").color("#e8f4ff").emissive("#9ccfff").emissiveIntensity(8.0f)
+        .transparent(true).opacity(0.55f).shadows(false, false).side("double")
+        .params(0.80f, 1.90f, 0.20f, 0.35f).build();
     Material* outer = material("orbit-engine-flame-outer")
-        .shader("flame").color("#8fc4ff").emissive("#5c9dff").emissiveIntensity(5.0f)
-        .transparent(true).opacity(0.30f).shadows(false, false).side("double").build();
+        .shader("plume").color("#7ab7ff").emissive("#3f7dff").emissiveIntensity(2.2f)
+        .transparent(true).opacity(0.13f).shadows(false, false).side("double")
+        .params(0.0f, 1.05f, 0.60f, 0.75f).build();
 
     Node* node = new Node("orbit-engine-flame");
-    const float outerR = 0.95f, outerL = 4.2f, hotR = 0.48f, hotL = 2.3f;
+    // Long, slightly over-expanded vacuum plume: the hot core tapers quickly,
+    // while the outer shell opens to roughly 1.6 nozzle radii before fading.
     const std::vector<Vec2> outerProfile = {
-        {outerR * 0.92f, 0.0f}, {outerR * 1.22f, -outerL * 0.12f},
-        {outerR * 1.62f, -outerL * 0.36f}, {outerR * 1.42f, -outerL * 0.68f},
-        {outerR * 0.46f, -outerL * 0.92f}, {0.05f, -outerL},
+        {1.02f, 0.0f}, {1.10f, -0.25f}, {1.25f, -0.80f}, {1.46f, -1.60f},
+        {1.63f, -2.60f}, {1.60f, -3.80f}, {1.25f, -4.80f}, {0.55f, -5.50f},
+        {0.06f, -5.85f},
     };
     const std::vector<Vec2> hotProfile = {
-        {hotR * 0.86f, 0.0f}, {hotR * 1.14f, -hotL * 0.18f},
-        {hotR * 1.02f, -hotL * 0.48f}, {hotR * 0.50f, -hotL * 0.78f},
-        {0.04f, -hotL},
+        {0.44f, 0.0f}, {0.50f, -0.25f}, {0.55f, -0.70f}, {0.50f, -1.40f},
+        {0.36f, -2.10f}, {0.16f, -2.90f}, {0.03f, -3.40f},
     };
-    Mesh* outerMesh = new Mesh(new Geometry(latheGeometry(outerProfile, 32)), outer,
+    Mesh* outerMesh = new Mesh(new Geometry(latheGeometry(outerProfile, 40)), outer,
                                "orbit-engine-flame-outer", false, false, true);
-    Mesh* hotMesh = new Mesh(new Geometry(latheGeometry(hotProfile, 24)), hot,
+    Mesh* hotMesh = new Mesh(new Geometry(latheGeometry(hotProfile, 32)), hot,
                              "orbit-engine-flame-hot", false, false, true);
     node->add(outerMesh);
     node->add(hotMesh);

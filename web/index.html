@@ -305,7 +305,11 @@
           <span><kbd>ARROWS</kbd> translate</span>
           <span><kbd>,</kbd><kbd>.</kbd> warp</span>
           <span><kbd>⌫</kbd> reset orbit</span>
+          <span><kbd>M</kbd> orbit map</span>
         </div>
+        <button class="orbit-map-toggle" id="orbitMapBtn" type="button" aria-pressed="false" aria-label="Show the full orbit map">
+          <kbd>M</kbd><span>Orbit map</span>
+        </button>
       </aside>
 
       <div class="flight-event" id="orbitEvent" aria-live="polite">
@@ -370,6 +374,7 @@
           <button class="orbit-tab" data-preset="pod" type="button"><kbd>3</kbd>Pod</button>
           <button class="orbit-tab" data-preset="planet" type="button"><kbd>4</kbd>Planet</button>
           <button class="orbit-tab" data-preset="terminator" type="button"><kbd>5</kbd>Terminator</button>
+          <button class="orbit-tab" data-preset="map" type="button"><kbd>6</kbd>Map</button>
         </div>
         <div class="engine-meta" aria-label="Engine telemetry">
           <span class="engine-id"><strong>POOKOO ENGINE</strong> 0.1</span>

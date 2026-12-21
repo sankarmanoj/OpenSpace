@@ -158,8 +158,8 @@ async function main() {
     check('Meridian launch entry retires in orbit', !orbit.launchVisible);
     check('orbit exposes the Pilot RP-01 entry', orbit.pilotVisible);
     check('orbit camera tabs replace Meridian tabs', orbit.orbitTabsVisible && !orbit.cameraTabsVisible);
-    check('five orbit presets exist in order', orbit.orbitTabs.join(',') === 'orbit,limb,pod,planet,terminator', orbit.orbitTabs.join(','));
-    check('orbit hook presets mirror the scene', orbit.presets.join(',') === 'orbit,limb,pod,planet,terminator', orbit.presets.join(','));
+    check('six orbit presets exist in order', orbit.orbitTabs.join(',') === 'orbit,limb,pod,planet,terminator,map', orbit.orbitTabs.join(','));
+    check('orbit hook presets mirror the scene', orbit.presets.join(',') === 'orbit,limb,pod,planet,terminator,map', orbit.presets.join(','));
     check('orbit body class is applied', orbit.sceneClass);
     check('orbit hero camera sits above Earth', Math.abs(orbit.camera.position[1] - 40008.65) < 2.0, orbit.camera.position.map((v) => +v.toFixed(1)).join(','));
     check('renderer reports no console errors after switching', pageErrors.length === 0, pageErrors.slice(0, 2).join(' | '));
@@ -317,6 +317,30 @@ async function main() {
     const resetOrbit = await evaluate('window.__pookoo.orbit');
     check('Backspace resets to a circular 40 km orbit with full propellant', Math.abs(resetOrbit.altitude - 40000) < 30 && resetOrbit.propellant > 429.9 && resetOrbit.timeWarp === 1 && !resetOrbit.engineOn && resetOrbit.sasOn && resetOrbit.sasMode === 1, 'alt ' + resetOrbit.altitude.toFixed(0) + ' m');
 
+    // --- Full-orbit map from the pilot view --------------------------------
+    await clickSelector('#orbitMapBtn');
+    const mapEntered = await waitFor('window.__pookoo.orbit.mapView === true', 4000);
+    await sleep(500);
+    const pilotMap = await evaluate(`(() => {
+      const p = window.__pookoo;
+      const cam = p.getCamera();
+      const b = document.getElementById('orbitMapBtn');
+      return {
+        buttonOn: b.classList.contains('is-on'),
+        pressed: b.getAttribute('aria-pressed'),
+        target: cam.target,
+        dist: Math.hypot(cam.position[0] - cam.target[0], cam.position[1] - cam.target[1], cam.position[2] - cam.target[2]),
+        active: p.orbit.active,
+      };
+    })()`);
+    check('Orbit map button opens the full-orbit map while piloting', mapEntered && pilotMap.buttonOn && pilotMap.pressed === 'true' && pilotMap.active, 'map=' + mapEntered + ' pressed=' + pilotMap.pressed);
+    check('pilot map view frames the whole orbit around Earth', Math.abs(pilotMap.target[1] + 600000) < 10 && pilotMap.dist > 1500000, 'targetY ' + pilotMap.target[1].toFixed(0) + ', dist ' + pilotMap.dist.toFixed(0));
+    await clickSelector('#orbitMapBtn');
+    const mapClosed = await waitFor('window.__pookoo.orbit.mapView === false', 4000);
+    await sleep(450);
+    const pilotAfterMap = await evaluate('({active: window.__pookoo.orbit.active, targetY: window.__pookoo.getCamera().target[1]})');
+    check('Orbit map button restores the pilot camera', mapClosed && pilotAfterMap.active && Math.abs(pilotAfterMap.targetY - 40000) < 120, 'targetY ' + pilotAfterMap.targetY.toFixed(0));
+
     await clickSelector('#orbitExitBtn');
     const exited = await waitFor('!window.__pookoo.orbit.active && !document.body.classList.contains("orbit-control-mode")', 5000);
     check('Exit orbit control returns to the camera view', exited);
@@ -347,6 +371,25 @@ async function main() {
     const restored = Math.hypot(afterControl.camera.position[0] - podAgain[0], afterControl.camera.position[1] - podAgain[1], afterControl.camera.position[2] - podAgain[2]);
     check('camera position matches the restored Pod preset', restored < 0.3, restored.toFixed(3) + ' m');
     check('renderer reports no console errors after orbit control', pageErrors.length === 0, pageErrors.slice(0, 2).join(' | '));
+
+    // --- Full-orbit map from the orbit camera tabs ---------------------------
+    await clickSelector('#orbitTabs [data-preset="map"]');
+    await waitFor('window.__pookoo.getCamera().preset === "map"', 6000);
+    await sleep(1900);
+    const mapView = await evaluate(`(() => {
+      const p = window.__pookoo;
+      const cam = p.getCamera();
+      return {
+        preset: cam.preset,
+        title: document.getElementById('sceneTitle').textContent,
+        target: cam.target,
+        dist: Math.hypot(cam.position[0] - cam.target[0], cam.position[1] - cam.target[1], cam.position[2] - cam.target[2]),
+        hookMap: p.orbit.mapView,
+        activeTab: document.querySelector('.orbit-tab.active')?.dataset.preset || null,
+      };
+    })()`);
+    check('Map camera frames the complete orbit', mapView.preset === 'map' && mapView.title === 'The Complete Orbit' && Math.abs(mapView.target[1] + 600000) < 10 && mapView.dist > 1500000, mapView.preset + ' / targetY ' + mapView.target[1].toFixed(0) + ' / dist ' + mapView.dist.toFixed(0));
+    check('map camera tab and hook expose the orbit-map state', mapView.hookMap && mapView.activeTab === 'map', 'map=' + mapView.hookMap + ' tab=' + mapView.activeTab);
 
     // --- Back to Meridian ---------------------------------------------------
     await clickSelector('#sceneSwitch [data-scene="meridian"]');

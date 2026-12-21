@@ -418,7 +418,7 @@ bool isOrbitHeldKey(const std::string& code) {
 bool isOrbitDiscreteKey(const std::string& code) {
     return code == "Space" || code == "KeyT" || code == "KeyF" || code == "KeyR" ||
            code == "KeyZ" || code == "KeyX" || code == "Comma" || code == "Period" ||
-           code == "Backspace" || code == "Escape" || code == "KeyH";
+           code == "Backspace" || code == "Escape" || code == "KeyH" || code == "KeyM";
 }
 
 // ---------------------------------------------------------------------------
@@ -494,6 +494,7 @@ enum ClickAction : int {
     CLICK_ORBIT_PILOT,
     CLICK_ORBIT_EXIT,
     CLICK_ORBIT_BURN,
+    CLICK_ORBIT_MAP,
 };
 
 struct ClickBinding {
@@ -547,6 +548,7 @@ struct App {
     bool autoCamera_ = true;
     bool flightMode_ = false;
     bool orbitControlMode_ = false;
+    bool orbitMapMode_ = false;
     bool resultOpen_ = false;
     bool spaceMode_ = false;
     bool reduceMotion_ = false;
@@ -557,10 +559,12 @@ struct App {
     const CameraPreset* currentPreset_ = nullptr;
     bool hasRig_ = false;
     Rig rig_;
+    Rig orbitMapReturnRig_;
     std::optional<Transition> transition_;
     double driftTime_ = 0.0;
     float driftWeight_ = 0.0f;
     UserInput user_;
+    UserInput orbitMapReturnUser_;
     bool dragging_ = false;
     double dragX_ = 0.0;
     double dragY_ = 0.0;
@@ -666,6 +670,8 @@ struct App {
     // Orbit control mode.
     void startOrbitControl();
     void stopOrbitControl();
+    void toggleOrbitMap();
+    void updateOrbitMapUi();
     void syncOrbitInput();
     void clearOrbitKeys();
     void bindOrbitController();
@@ -809,6 +815,7 @@ OrbitPodController* App::orbitController() const {
 
 float App::orbitViewYOffset() const {
     if (!orbitActive() || !orbit_) return 0.0f;
+    if (currentPreset_ && currentPreset_->id == "map") return 0.0f;
     return orbit_->controller().altitude() - ORBIT_ALTITUDE;
 }
 
@@ -871,6 +878,7 @@ void App::applyPresetToInterface(const CameraPreset* preset, bool animate) {
     if (!preset) return;
     currentPreset_ = preset;
     const bool orbit = orbitActive();
+    if (orbit && orbit_) orbit_->setMapView(preset->id == "map");
     val tabs = el(orbit ? "orbitTabs" : "cameraTabs")
         .call<val>("querySelectorAll", orbit ? std::string(".orbit-tab") : std::string(".cam-tab"));
     const int count = tabs["length"].as<int>();
@@ -1465,8 +1473,12 @@ void App::startOrbitControl() {
     bindOrbitController();
     el("orbitBtn").call<void>("blur");
     cancelTransitionForControl();
-    const CameraPreset* preset = currentPreset_ ? currentPreset_ : presetById("orbit");
-    if (!preset || !presetById(preset->id)) preset = presetById("orbit");
+    const CameraPreset* preset = currentPreset_;
+    if (!preset || !presetById(preset->id) || preset->id == "map") preset = presetById("orbit");
+    if (!preset) return;
+    currentPreset_ = preset;
+    orbitMapMode_ = false;
+    if (orbit_) orbit_->setMapView(false);
     rig_ = rigFromPreset(*preset, orbitViewYOffset());
     // The pod turns prograde and shows its full solar-wing span in control
     // mode, so pull the camera back to a framing that keeps both wings clear.
@@ -1501,6 +1513,7 @@ void App::startOrbitControl() {
     lastOrbitNavballMs_ = 0.0;
     applyRig(displayRig());
     updateOrbitUi(emscripten_get_now(), true);
+    updateOrbitMapUi();
     showOrbitEvent("ORBITAL CONTROL", "SAS holds prograde \xC2\xB7 SPACE ignites the main engine", "orbit");
     syncHookFacade();
 }
@@ -1510,6 +1523,8 @@ void App::stopOrbitControl() {
     if (!orbitControlMode_ || !controller) return;
     controller->setActive(false);
     orbitControlMode_ = false;
+    orbitMapMode_ = false;
+    if (orbit_) orbit_->setMapView(false);
     clearOrbitKeys();
     clearTimer(orbitEventTimer_);
     el("orbitEvent")["classList"].call<void>("remove", std::string("show"));
@@ -1534,7 +1549,55 @@ void App::stopOrbitControl() {
         applyRig(displayRig());
     }
     updateTelemetry(true);
+    updateOrbitMapUi();
     syncHookFacade();
+}
+
+void App::toggleOrbitMap() {
+    if (!ready_ || !engine_ || !orbit_ || !orbitActive() || flightMode_) return;
+    OrbitPodController* controller = orbitController();
+    if (!controller) return;
+    if (orbitControlMode_) {
+        if (!orbitMapMode_) {
+            const CameraPreset* mapPreset = presetById("map");
+            if (!mapPreset) return;
+            orbitMapReturnRig_ = rig_;
+            orbitMapReturnUser_ = user_;
+            rig_ = rigFromPreset(*mapPreset, 0.0f);
+            user_ = UserInput{};
+            hasRig_ = true;
+            transition_.reset();
+            driftTime_ = 0.0;
+            driftWeight_ = 0.0f;
+            orbitMapMode_ = true;
+            orbit_->setMapView(true);
+            applyRig(displayRig());
+            orbit_->syncOrbitMap();
+            updateOrbitMapUi();
+            showOrbitEvent("ORBIT MAP", "Full orbital track \xC2\xB7 M returns to the pod", "orbit");
+        } else {
+            orbitMapMode_ = false;
+            orbit_->setMapView(false);
+            rig_ = orbitMapReturnRig_;
+            user_ = orbitMapReturnUser_;
+            hasRig_ = true;
+            applyRig(displayRig());
+            orbit_->syncOrbitMap();
+            updateOrbitMapUi();
+        }
+        syncHookFacade();
+        return;
+    }
+    const bool map = currentPreset_ && currentPreset_->id == "map";
+    setPreset(map ? "orbit" : "map", false, false);
+}
+
+void App::updateOrbitMapUi() {
+    val button = el("orbitMapBtn");
+    if (button.isNull() || button.isUndefined()) return;
+    const bool on = orbitControlMode_ ? orbitMapMode_ : (currentPreset_ && currentPreset_->id == "map");
+    button["classList"].call<void>("toggle", std::string("is-on"), on);
+    button.call<void>("setAttribute", std::string("aria-pressed"), on ? std::string("true") : std::string("false"));
 }
 
 void App::showOrbitEvent(const std::string& title, const std::string& detail, const std::string& type) {
@@ -1660,8 +1723,9 @@ void App::onEngineFrame(float dt) {
     }
     if (orbitControlMode_) {
         if (OrbitPodController* controller = orbitController()) {
-            rig_.target.y = controller->altitude() + orbitTargetOffsetY_;
+            if (!orbitMapMode_) rig_.target.y = controller->altitude() + orbitTargetOffsetY_;
             applyRig(displayRig());
+            if (orbitMapMode_ && orbit_) orbit_->syncOrbitMap();
             updateOrbitUi(emscripten_get_now(), false);
             syncHookFacade();
             return;
@@ -1685,6 +1749,7 @@ void App::onEngineFrame(float dt) {
     driftWeight_ += (targetWeight - driftWeight_) * std::min(1.0f, dt * 3.6f);
     if (std::fabs(targetWeight - driftWeight_) < 0.001f) driftWeight_ = targetWeight;
     applyRig(displayRig());
+    if (orbitActive() && orbit_ && orbit_->mapView()) orbit_->syncOrbitMap();
     updateTelemetry(false);
     syncHookFacade();
 }
@@ -2273,6 +2338,7 @@ void App::createOrbitFacade(val hook) {
     orb.set("engineThrust", 0.0);
     orb.set("q", quatVal(Quat{}));
     orb.set("nose", vecVal(Vec3{0.0f, 1.0f, 0.0f}));
+    orb.set("mapView", false);
     hook.set("orbit", orb);
     hookOrbit_ = orb;
 }
@@ -2302,6 +2368,7 @@ void App::syncOrbitFacade() {
         hookOrbit_.set("engineThrust", 0.0);
         hookOrbit_.set("q", quatVal(Quat{}));
         hookOrbit_.set("nose", vecVal(Vec3{0.0f, 1.0f, 0.0f}));
+        hookOrbit_.set("mapView", false);
         return;
     }
     hookOrbit_.set("active", orbitControlMode_);
@@ -2326,6 +2393,7 @@ void App::syncOrbitFacade() {
     const Quat q = controller->orientation();
     hookOrbit_.set("q", quatVal(q));
     hookOrbit_.set("nose", vecVal(quatRotate(q, Vec3{0.0f, 1.0f, 0.0f})));
+    hookOrbit_.set("mapView", orbitMapMode_ || (currentPreset_ && currentPreset_->id == "map"));
 }
 
 void App::syncHookFacade() {
@@ -2476,6 +2544,7 @@ void App::wireUi() {
     bind("#orbitBtn", CLICK_ORBIT_PILOT);
     bind("#orbitExitBtn", CLICK_ORBIT_EXIT);
     bind("#orbitBurnBtn", CLICK_ORBIT_BURN);
+    bind("#orbitMapBtn", CLICK_ORBIT_MAP);
 
     emscripten_set_mousedown_callback("#stage", this, true, mouseDownCb);
     emscripten_set_mousemove_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, this, false, mouseMoveCb);
@@ -2618,6 +2687,10 @@ bool buttonClickCb(int, const EmscriptenMouseEvent*, void* userData) {
             if (OrbitPodController* controller = app->orbitController()) controller->toggleEngine();
             app->el("orbitBurnBtn").call<void>("blur");
             break;
+        case CLICK_ORBIT_MAP:
+            app->el("orbitMapBtn").call<void>("blur");
+            app->toggleOrbitMap();
+            break;
     }
     app->syncHookFacade();
     return false;
@@ -2745,6 +2818,7 @@ bool keyDownCb(int, const EmscriptenKeyboardEvent* event, void* userData) {
                 else if (code == "Backspace") controller->resetOrbit();
                 else if (code == "Escape") app->setPaused(!app->paused_, false);
                 else if (code == "KeyH") app->setHudHidden(!app->bodyHas("hud-hidden"));
+                else if (code == "KeyM") app->toggleOrbitMap();
             }
             app->syncHookFacade();
             if (isOrbitHeldKey(code) || isOrbitDiscreteKey(code)) return true;
@@ -2770,6 +2844,7 @@ bool keyDownCb(int, const EmscriptenKeyboardEvent* event, void* userData) {
     else if (k == "q") app->cycleQuality();
     else if (k == "f") app->toggleFullscreen();
     else if (k == "h") app->setHudHidden(!app->bodyHas("hud-hidden"));
+    else if (k == "m" && app->orbitActive()) app->toggleOrbitMap();
     else if (k == "r") app->resetView();
     return false;
 }

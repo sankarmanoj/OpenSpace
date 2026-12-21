@@ -297,6 +297,29 @@ float OrbitPodController::orbitalPeriod() const {
     return e.bound ? e.period : 0.0f;
 }
 
+OrbitDisplay OrbitPodController::orbitDisplay() const {
+    OrbitDisplay out;
+    const Elements e = elements();
+    out.bound = e.bound;
+    out.radius = r_;
+    out.eccentricity = e.eccentricity;
+    out.semiMajor = e.semiMajor;
+    out.apoapsisRadius = e.apoapsisRadius;
+    out.periapsisRadius = e.periapsisRadius;
+    if (e.bound) {
+        // Eccentricity vector in the prograde/radial frame. Its direction is
+        // the periapsis; its angle from the craft's current radial direction
+        // sets how the projected orbital ellipse is rotated around the pod.
+        const float rr = std::max(r_, 1.0f);
+        const float ePrograde = -(rr * vr_ * vt_) / ORBIT_MU;
+        const float eRadial = (rr * vt_ * vt_ - ORBIT_MU) / ORBIT_MU;
+        if (e.eccentricity > 1e-5f) {
+            out.periapsisAngle = std::atan2(ePrograde, eRadial);
+        }
+    }
+    return out;
+}
+
 NavballState OrbitPodController::navballState() const {
     NavballState out;
     out.q = q_;
