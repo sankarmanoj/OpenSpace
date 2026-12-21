@@ -3,444 +3,26 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#05070d">
-  <meta name="description" content="Long Ascent — fly the Long Ascent 07 heavy-lift rocket from Meridian Launch Complex, or visit a crewed rocket pod in low Earth orbit above NASA satellite imagery, rendered in real time by the Pookoo engine.">
-  <title>Long Ascent — Meridian Launch Complex</title>
+  <meta name="theme-color" content="#04070c">
+  <meta name="description" content="Long Ascent is a real-time WebGPU launch and orbital flight game built on the Pookoo engine.">
+  <title>Long Ascent</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23070b16'/%3E%3Ccircle cx='32' cy='32' r='6' fill='%23f2ede3'/%3E%3Cellipse cx='32' cy='32' rx='23' ry='9' fill='none' stroke='%23ff9f5a' stroke-width='3' transform='rotate(-28 32 32)'/%3E%3Cellipse cx='32' cy='32' rx='20' ry='8' fill='none' stroke='%23a9d8ff' stroke-width='2' transform='rotate(38 32 32)'/%3E%3Ccircle cx='51' cy='19' r='3' fill='%23ffb36a'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="styles.css">
+  <style>
+    /* The page is only a WebGPU surface. Every visible control and readout is
+       painted by the engine's own HUD layer. */
+    @font-face { font-family: "Barlow"; font-style: normal; font-weight: 500; font-display: block; src: url("assets/fonts/Barlow-500.woff2") format("woff2"); }
+    @font-face { font-family: "Barlow"; font-style: normal; font-weight: 600; font-display: block; src: url("assets/fonts/Barlow-600.woff2") format("woff2"); }
+    @font-face { font-family: "Barlow Condensed"; font-style: normal; font-weight: 600; font-display: block; src: url("assets/fonts/BarlowCondensed-600.woff2") format("woff2"); }
+    @font-face { font-family: "Barlow Condensed"; font-style: normal; font-weight: 700; font-display: block; src: url("assets/fonts/BarlowCondensed-700.woff2") format("woff2"); }
+    @font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 400; font-display: block; src: url("assets/fonts/IBMPlexMono-400.woff2") format("woff2"); }
+    @font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 500; font-display: block; src: url("assets/fonts/IBMPlexMono-500.woff2") format("woff2"); }
+    @font-face { font-family: "AkiNixieNumber"; font-style: normal; font-weight: 400; font-display: block; src: url("assets/fonts/AkiNixie.woff2") format("woff2"); }
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #04070c; }
+    #stage { display: block; width: 100vw; height: 100vh; background: #04070c; touch-action: none; -webkit-user-select: none; user-select: none; }
+  </style>
 </head>
 <body>
-  <canvas id="stage" aria-label="Meridian Launch Complex: the Long Ascent 07 rocket on Pad 01 in morning light, rendered in real time by the Pookoo engine."></canvas>
-
-  <div class="hud" id="hud">
-    <header class="topbar">
-      <div class="brand">
-        <svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true">
-          <defs>
-            <linearGradient id="markWarm" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0" stop-color="#ffbb78"/>
-              <stop offset="1" stop-color="#ff6f3c"/>
-            </linearGradient>
-          </defs>
-          <circle cx="32" cy="32" r="23.5" fill="none" stroke="rgba(243,238,228,.16)" stroke-width="1"/>
-          <circle cx="32" cy="32" r="5.5" fill="#f4efe6"/>
-          <ellipse cx="32" cy="32" rx="25" ry="9.6" fill="none" stroke="url(#markWarm)" stroke-width="2.6" transform="rotate(-27 32 32)"/>
-          <ellipse cx="32" cy="32" rx="21" ry="7.6" fill="none" stroke="rgba(169,216,255,.8)" stroke-width="1.6" transform="rotate(41 32 32)"/>
-          <circle cx="54" cy="18.5" r="3.2" fill="#ffbb78"/>
-        </svg>
-        <div class="brand-text">
-          <span class="brand-name">LONG ASCENT</span>
-          <span class="brand-sub" id="brandSub">Meridian Launch Complex</span>
-        </div>
-      </div>
-
-      <div class="top-actions" role="toolbar" aria-label="View and rendering controls">
-        <div class="scene-switch" id="sceneSwitch" role="group" aria-label="Scene">
-          <button class="scene-option is-on" data-scene="meridian" type="button" aria-pressed="true">Meridian</button>
-          <button class="scene-option" data-scene="orbit" type="button" aria-pressed="false">Orbit</button>
-        </div>
-        <span class="status-pill" id="statusPill" aria-live="polite">
-          <span class="status-dot"></span>
-          <span id="statusText">Live</span>
-        </span>
-        <button class="chip" id="autoBtn" type="button" aria-pressed="true" title="Toggle cinematic camera drift (A)">
-          <span class="chip-label">Drift</span><span class="chip-value" id="autoValue">On</span>
-        </button>
-        <button class="chip" id="qualityBtn" type="button" title="Cycle graphics quality (Q)">
-          <span class="chip-label">Graphics</span><span class="chip-value" id="qualityValue">High</span>
-        </button>
-        <button class="icon-btn" id="pauseBtn" type="button" aria-label="Hold the scene" title="Hold / resume scene time (Space)">
-          <svg class="icon-pause" viewBox="0 0 24 24" aria-hidden="true"><rect x="6.4" y="5" width="3.6" height="14" rx="1.2" fill="currentColor"/><rect x="14" y="5" width="3.6" height="14" rx="1.2" fill="currentColor"/></svg>
-          <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.8v14.4a.8.8 0 0 0 1.22.68l11.8-7.2a.8.8 0 0 0 0-1.36L8.22 4.12A.8.8 0 0 0 7 4.8Z" fill="currentColor"/></svg>
-        </button>
-        <button class="icon-btn" id="fullscreenBtn" type="button" aria-label="Toggle fullscreen" title="Fullscreen (F)">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </button>
-        <button class="icon-btn" id="hideBtn" type="button" aria-label="Hide interface" title="Hide interface (H)">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 12s3.1-5.2 8.5-5.2S20.5 12 20.5 12s-3.1 5.2-8.5 5.2S3.5 12 3.5 12Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.4" fill="currentColor"/></svg>
-        </button>
-      </div>
-    </header>
-
-    <section class="scene-card" id="sceneCard" aria-live="polite">
-      <div class="scene-kicker">
-        <span class="kicker-line"></span>
-        <span id="sceneKicker">MERIDIAN LAUNCH COMPLEX · PAD 01</span>
-      </div>
-      <div class="scene-badge" id="sceneBadge"><span></span>PRE-LAUNCH · HOLD</div>
-      <h1 id="sceneTitle">Long Ascent 07</h1>
-      <p id="sceneSub">A 91-metre heavy-lift vehicle waits on Pad 01 in clear morning light above the Nerid coast.</p>
-      <p class="orbit-credit">Earth imagery: NASA Blue Marble &amp; Black Marble · clouds: Solar System Scope (CC BY 4.0)</p>
-      <button class="launch-entry" id="launchBtn" type="button" aria-label="Enter manual launch control">
-        <span class="launch-entry-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24"><path d="M12 2.5c2.4 2.6 3.8 6.1 3.8 9.8 0 2.1-.4 3.7-1 5.1H9.2c-.6-1.4-1-3-1-5.1 0-3.7 1.4-7.2 3.8-9.8Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M9.2 16.2 6.8 19h2.7l.9-2.8M14.8 16.2 17.2 19h-2.7l-.9-2.8M12 8.8v3.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </span>
-        <span class="launch-entry-copy">
-          <strong>Launch Long Ascent 07</strong>
-          <small>Manual flight · press Space to ignite</small>
-        </span>
-        <span class="launch-entry-arrow" aria-hidden="true">→</span>
-      </button>
-      <button class="launch-entry orbit-entry" id="orbitBtn" type="button" aria-label="Take manual control of Rocket Pod RP-01">
-        <span class="launch-entry-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="8.8" ry="4.2" fill="none" stroke="currentColor" stroke-width="1.5" transform="rotate(-24 12 12)"/><circle cx="12" cy="12" r="2.5" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="18.6" cy="6.2" r="1.4" fill="currentColor"/></svg>
-        </span>
-        <span class="launch-entry-copy">
-          <strong>Pilot RP-01</strong>
-          <small>Orbital control · take the stick</small>
-        </span>
-        <span class="launch-entry-arrow" aria-hidden="true">→</span>
-      </button>
-    </section>
-
-    <section class="flight-hud" id="flightHud" aria-hidden="true" aria-label="Manual launch flight telemetry">
-      <div class="flight-mission">
-        <span class="flight-mission-tag">MET</span>
-        <strong class="flight-mission-clock" id="flightClock">T+00:00</strong>
-        <span class="flight-mission-phase" id="flightPhase" data-phase="PRE-IGNITION">PRE-IGNITION</span>
-      </div>
-
-      <aside class="flight-stage-stack" id="flightStageStack" aria-label="Staging">
-        <div class="stage-stack-head">
-          <span class="flight-kicker">Staging</span>
-          <span class="stage-stack-total">ΔV <strong id="flightDeltaVTotal">0 m/s</strong></span>
-        </div>
-        <div class="stage-list">
-          <div class="stage-part" id="stagePartBoosters">
-            <div class="stage-part-head">
-              <span class="stage-ordinal">01</span>
-              <span class="stage-name">Boosters</span>
-              <strong class="stage-dv" id="stageDvBoosters">0 m/s</strong>
-            </div>
-            <div class="flight-bar"><i id="fuelBoosters"></i></div>
-          </div>
-          <div class="stage-part" id="stagePartCore">
-            <div class="stage-part-head">
-              <span class="stage-ordinal">02</span>
-              <span class="stage-name">Core</span>
-              <strong class="stage-dv" id="stageDvCore">0 m/s</strong>
-            </div>
-            <div class="flight-bar"><i id="fuelCore"></i></div>
-          </div>
-          <div class="stage-part" id="stagePartUpper">
-            <div class="stage-part-head">
-              <span class="stage-ordinal">03</span>
-              <span class="stage-name">Upper</span>
-              <strong class="stage-dv" id="stageDvUpper">0 m/s</strong>
-            </div>
-            <div class="flight-bar"><i id="fuelUpper"></i></div>
-          </div>
-        </div>
-        <div class="stage-stack-note">Ideal sequential ΔV from current load</div>
-      </aside>
-
-      <aside class="flight-panel flight-panel-launch">
-        <div class="flight-panel-head">
-          <div>
-            <span class="flight-kicker">AS-07 · Meridian</span>
-            <strong class="flight-panel-title">Flight Data</strong>
-          </div>
-        </div>
-        <div class="flight-stats">
-          <div class="flight-stat"><span>ALTITUDE</span><strong id="flightAlt">0 m</strong></div>
-          <div class="flight-stat"><span>VERT SPEED</span><strong id="flightVspd">0 m/s</strong></div>
-          <div class="flight-stat"><span>DOWNRANGE</span><strong id="flightRange">0 m</strong></div>
-          <div class="flight-stat"><span>TWR</span><strong id="flightTwr">0.00</strong></div>
-          <div class="flight-stat"><span>MASS</span><strong id="flightMass">701 t</strong></div>
-          <div class="flight-stat"><span>MAX Q</span><strong id="flightMaxQ">0.0 kPa</strong></div>
-        </div>
-        <div class="flight-objective">
-          <div class="flight-objective-head"><span>OBJECTIVE</span><strong>REACH 100 KM</strong><span id="flightObjectivePct">0%</span></div>
-          <div class="flight-bar"><i id="flightObjectiveFill"></i></div>
-        </div>
-        <div class="flight-keys" aria-label="Flight controls">
-          <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> attitude</span>
-          <span><kbd>Q</kbd><kbd>E</kbd> roll</span>
-          <span><kbd>SHIFT</kbd><kbd>CTRL</kbd> throttle</span>
-          <span><kbd>SPACE</kbd> stage</span>
-          <span><kbd>T</kbd><kbd>F</kbd> SAS</span>
-          <span><kbd>R</kbd> RCS</span>
-          <span><kbd>⌫</kbd> abort</span>
-        </div>
-      </aside>
-
-      <aside class="flight-panel flight-panel-space" id="flightSpacePanel" aria-hidden="true">
-        <div class="flight-panel-head">
-          <div>
-            <span class="flight-kicker">AS-07 · Exoatmospheric</span>
-            <strong class="flight-panel-title">Trajectory</strong>
-          </div>
-        </div>
-        <div class="space-profile">
-          <div class="space-profile-head">
-            <span>BALLISTIC PROFILE</span>
-            <span class="space-profile-badge">SUBORBITAL</span>
-          </div>
-          <canvas id="spaceProfile" width="640" height="340" aria-label="Altitude profile with planet limb, atmosphere, 100 kilometre target and estimated apogee"></canvas>
-          <div class="space-profile-key" aria-hidden="true">
-            <span><i class="space-key target"></i>100 KM TARGET</span>
-            <span><i class="space-key apex"></i>EST. APOAPSIS</span>
-            <span><i class="space-key craft"></i>AS-07</span>
-          </div>
-        </div>
-        <div class="flight-stats space-stats">
-          <div class="flight-stat"><span>ALTITUDE</span><strong id="spaceAlt">0 km</strong></div>
-          <div class="flight-stat"><span>VERT SPEED</span><strong id="spaceVspd">0 m/s</strong></div>
-          <div class="flight-stat"><span>ENGINE</span><strong id="spaceEngine">OFF</strong></div>
-          <div class="flight-stat"><span>APOAPSIS <em>EST</em></span><strong id="spaceApex">—</strong></div>
-          <div class="flight-stat"><span>T TO APOAPSIS</span><strong id="spaceApexTime">—</strong></div>
-          <div class="flight-stat"><span>MASS</span><strong id="spaceMass">0 t</strong></div>
-        </div>
-        <div class="flight-objective">
-          <div class="flight-objective-head"><span>OBJECTIVE</span><strong id="spaceObjectiveLabel">REACH 100 KM</strong><span id="spaceObjectivePct">0%</span></div>
-          <div class="flight-bar"><i id="spaceObjectiveFill"></i></div>
-        </div>
-        <div class="space-hint" aria-label="Camera controls">
-          <span><kbd>DRAG</kbd> orbit 360°</span>
-          <span><kbd>SCROLL</kbd> zoom</span>
-          <span><kbd>DOUBLE-CLICK</kbd> reset</span>
-          <span><kbd>ESC</kbd> hold</span>
-        </div>
-      </aside>
-
-      <div class="flight-event" id="flightEvent" aria-live="polite">
-        <strong id="flightEventTitle"></strong>
-        <span id="flightEventDetail"></span>
-      </div>
-
-      <button class="flight-abort" id="flightAbort" type="button" title="Abort and return to pad (Backspace)">ABORT TO PAD</button>
-
-      <div class="flight-bottom" id="flightBottom">
-        <div class="flight-throttle">
-          <span class="flight-mini">THROTTLE</span>
-          <div class="throttle-gauge"><i id="flightThrottleFill"></i></div>
-          <strong id="flightThrottleValue">100%</strong>
-          <span class="flight-mini">SHIFT / CTRL</span>
-        </div>
-        <div class="flight-navball">
-          <div class="nav-speed">
-            <span class="nav-speed-mode" id="flightSpeedMode">Surface</span>
-            <strong id="flightSpeed">0 m/s</strong>
-          </div>
-          <div class="navball-shell">
-            <canvas id="navball" width="360" height="360" aria-label="Attitude indicator"></canvas>
-          </div>
-          <div class="navball-readout">
-            <span>HDG <strong id="flightHeading">—</strong></span>
-            <span>PITCH <strong id="flightPitch">+0°</strong></span>
-          </div>
-          <div class="navball-status">
-            <span class="navball-chip">SAS <strong id="flightSas">OFF</strong></span>
-            <span class="navball-chip">RCS <strong id="flightRcs">OFF</strong></span>
-            <span class="navball-mode" id="flightSasMode">STABILITY</span>
-          </div>
-        </div>
-        <div class="flight-bottom-right">
-          <div class="flight-gauge" aria-label="G-force">
-            <div class="g-gauge"><i id="flightGFill"></i></div>
-            <div class="g-gauge-copy"><strong id="flightG">1.0</strong><span class="flight-mini">G</span></div>
-          </div>
-          <div class="flight-stage">
-            <span class="flight-mini" id="flightStageLabel">STAGE 1 / 3</span>
-            <div class="stage-action" id="flightStageAction">IGNITION / LIFTOFF</div>
-            <div class="stage-hint" id="flightStageHint">SPACE · IGNITE</div>
-            <button class="stage-btn" id="stageBtn" type="button"><kbd>SPACE</kbd><span id="stageBtnLabel">IGNITE</span></button>
-          </div>
-        </div>
-      </div>
-
-      <div class="flight-result hidden" id="flightResult" role="dialog" aria-modal="true" aria-labelledby="flightResultTitle">
-        <div class="flight-result-card">
-          <span class="flight-result-kicker" id="flightResultKicker">FLIGHT COMPLETE</span>
-          <h2 id="flightResultTitle">Space reached</h2>
-          <p id="flightResultText"></p>
-          <div class="flight-result-stats">
-            <div><span>TIME</span><strong id="resultTime">00:00</strong></div>
-            <div><span>PEAK ALTITUDE</span><strong id="resultAlt">0 km</strong></div>
-            <div><span>PEAK SPEED</span><strong id="resultSpeed">0 m/s</strong></div>
-            <div><span>MAX Q</span><strong id="resultQ">0.0 kPa</strong></div>
-          </div>
-          <div class="flight-result-actions">
-            <button class="primary-btn" id="continueFlightBtn" type="button">Continue flight</button>
-            <button class="ghost-btn" id="resultPadBtn" type="button">Return to pad</button>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section class="orbit-hud" id="orbitHud" aria-hidden="true" aria-label="RP-01 orbital control">
-      <div class="flight-mission">
-        <span class="flight-mission-tag">ORBIT</span>
-        <strong class="flight-mission-clock" id="orbitClock">T+00:00</strong>
-        <span class="flight-mission-phase" id="orbitPhase" data-phase="COAST">COAST</span>
-      </div>
-
-      <aside class="flight-panel orbit-panel">
-        <div class="flight-panel-head">
-          <div>
-            <span class="flight-kicker">RP-01 · ORBITAL CONTROL</span>
-            <strong class="flight-panel-title">Flight Data</strong>
-          </div>
-          <span class="orbit-warp" id="orbitWarp">WARP ×1</span>
-        </div>
-        <div class="flight-stats">
-          <div class="flight-stat"><span>ALTITUDE</span><strong id="orbitAlt">40.00 km</strong></div>
-          <div class="flight-stat"><span>VELOCITY</span><strong id="orbitVelocity">2.35 km/s</strong></div>
-          <div class="flight-stat"><span>APOAPSIS</span><strong id="orbitApo">40.00 km</strong></div>
-          <div class="flight-stat"><span>PERIAPSIS</span><strong id="orbitPeri">40.00 km</strong></div>
-          <div class="flight-stat"><span>PERIOD</span><strong id="orbitPeriod">28:31</strong></div>
-          <div class="flight-stat"><span>MASS</span><strong id="orbitMass">13.0 t</strong></div>
-        </div>
-        <div class="flight-objective">
-          <div class="flight-objective-head"><span>PROPELLANT</span><strong id="orbitPropellant">430 kg</strong><span id="orbitPropellantPct">100%</span></div>
-          <div class="flight-bar"><i id="orbitFuelFill"></i></div>
-        </div>
-        <div class="flight-keys" aria-label="Orbit controls">
-          <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> attitude</span>
-          <span><kbd>Q</kbd><kbd>E</kbd> roll</span>
-          <span><kbd>SHIFT</kbd><kbd>CTRL</kbd> throttle</span>
-          <span><kbd>SPACE</kbd> engine</span>
-          <span><kbd>T</kbd><kbd>F</kbd> SAS</span>
-          <span><kbd>R</kbd> RCS</span>
-          <span><kbd>ARROWS</kbd> translate</span>
-          <span><kbd>,</kbd><kbd>.</kbd> warp</span>
-          <span><kbd>⌫</kbd> reset orbit</span>
-          <span><kbd>M</kbd> orbit map</span>
-        </div>
-        <button class="orbit-map-toggle" id="orbitMapBtn" type="button" aria-pressed="false" aria-label="Show the full orbit map">
-          <kbd>M</kbd><span>Orbit map</span>
-        </button>
-      </aside>
-
-      <div class="flight-event" id="orbitEvent" aria-live="polite">
-        <strong id="orbitEventTitle"></strong>
-        <span id="orbitEventDetail"></span>
-      </div>
-
-      <button class="flight-abort" id="orbitExitBtn" type="button" title="Release RP-01 and return to the orbit view">EXIT ORBIT CONTROL</button>
-
-      <div class="flight-bottom" id="orbitBottom">
-        <div class="flight-throttle">
-          <span class="flight-mini">THROTTLE</span>
-          <div class="throttle-gauge"><i id="orbitThrottleFill"></i></div>
-          <strong id="orbitThrottleValue">100%</strong>
-          <span class="flight-mini">SHIFT / CTRL</span>
-        </div>
-        <div class="flight-navball">
-          <div class="nav-speed">
-            <span class="nav-speed-mode" id="orbitSpeedMode">ORBITAL</span>
-            <strong id="orbitSpeed">0 m/s</strong>
-          </div>
-          <div class="navball-shell">
-            <canvas id="orbitNavball" width="360" height="360" aria-label="RP-01 attitude indicator"></canvas>
-          </div>
-          <div class="navball-readout">
-            <span>HDG <strong id="orbitHeading">—</strong></span>
-            <span>PITCH <strong id="orbitPitch">+0°</strong></span>
-          </div>
-          <div class="navball-status">
-            <span class="navball-chip">SAS <strong id="orbitSas">ON</strong></span>
-            <span class="navball-chip">RCS <strong id="orbitRcs">OFF</strong></span>
-            <span class="navball-mode" id="orbitSasMode">PROGRADE</span>
-          </div>
-        </div>
-        <div class="flight-bottom-right">
-          <div class="flight-gauge" aria-label="Thrust acceleration">
-            <div class="g-gauge"><i id="orbitThrustFill"></i></div>
-            <div class="g-gauge-copy"><strong id="orbitThrustG">0.00</strong><span class="flight-mini">m/s²</span></div>
-          </div>
-          <div class="flight-stage">
-            <span class="flight-mini">MAIN ENGINE</span>
-            <div class="stage-action" id="orbitEngineAction">ENGINE OFF</div>
-            <div class="stage-hint" id="orbitEngineHint">SPACE · IGNITE</div>
-            <button class="stage-btn" id="orbitBurnBtn" type="button"><kbd>SPACE</kbd><span id="orbitBurnLabel">IGNITE</span></button>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <div class="dock">
-      <div class="dock-row">
-        <div class="camera-tabs" id="cameraTabs" role="group" aria-label="Camera position">
-          <button class="cam-tab" data-preset="hero" type="button"><kbd>1</kbd>Hero</button>
-          <button class="cam-tab" data-preset="launch" type="button"><kbd>2</kbd>Launch</button>
-          <button class="cam-tab" data-preset="tower" type="button"><kbd>3</kbd>Tower</button>
-          <button class="cam-tab" data-preset="complex" type="button"><kbd>4</kbd>Complex</button>
-          <button class="cam-tab" data-preset="coast" type="button"><kbd>5</kbd>Coast</button>
-        </div>
-        <div class="camera-tabs orbit-tabs" id="orbitTabs" role="group" aria-label="Orbit camera position">
-          <button class="orbit-tab" data-preset="orbit" type="button"><kbd>1</kbd>Orbit</button>
-          <button class="orbit-tab" data-preset="limb" type="button"><kbd>2</kbd>Limb</button>
-          <button class="orbit-tab" data-preset="pod" type="button"><kbd>3</kbd>Pod</button>
-          <button class="orbit-tab" data-preset="planet" type="button"><kbd>4</kbd>Planet</button>
-          <button class="orbit-tab" data-preset="terminator" type="button"><kbd>5</kbd>Terminator</button>
-          <button class="orbit-tab" data-preset="map" type="button"><kbd>6</kbd>Map</button>
-        </div>
-        <div class="engine-meta" aria-label="Engine telemetry">
-          <span class="engine-id"><strong>POOKOO ENGINE</strong> 0.1</span>
-          <span class="meta-sep"></span>
-          <span>WebGPU</span>
-          <span>PBR · IBL</span>
-          <span>HDR · 4× MSAA</span>
-          <span class="meta-sep"></span>
-          <span id="telResolution">—</span>
-          <span id="telTriangles">—</span>
-          <span id="telFps">— fps</span>
-        </div>
-      </div>
-      <div class="dock-foot">
-        <span>Drag to orbit · Scroll to zoom · 1–5 cameras · Space hold · H hide interface</span>
-        <span id="telShadow">Shadow 4K</span>
-      </div>
-    </div>
-  </div>
-
-  <button class="restore-hud" id="restoreHud" type="button" aria-label="Show interface" title="Show interface (H)">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 12s3.1-5.2 8.5-5.2S20.5 12 20.5 12s-3.1 5.2-8.5 5.2S3.5 12 3.5 12Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.4" fill="currentColor"/></svg>
-    <span>H</span>
-  </button>
-
-  <div class="toast" id="toast" role="status" aria-live="polite"></div>
-
-  <div class="loader" id="loader">
-    <div class="loader-grid" aria-hidden="true"></div>
-    <div class="loader-inner">
-      <svg class="loader-mark" viewBox="0 0 64 64" aria-hidden="true">
-        <circle cx="32" cy="32" r="23" fill="none" stroke="rgba(243,238,228,.14)" stroke-width="1"/>
-        <circle cx="32" cy="32" r="5.5" fill="#f4efe6"/>
-        <ellipse cx="32" cy="32" rx="25" ry="9.6" fill="none" stroke="#ff9f5a" stroke-width="2.4" transform="rotate(-27 32 32)"/>
-        <ellipse cx="32" cy="32" rx="21" ry="7.6" fill="none" stroke="rgba(169,216,255,.85)" stroke-width="1.5" transform="rotate(41 32 32)"/>
-        <circle cx="54" cy="18.5" r="3" fill="#ffbb78"/>
-        <circle cx="32" cy="32" r="31" fill="none" stroke="rgba(255,179,106,.28)" stroke-width="1" stroke-dasharray="3 14">
-          <animateTransform attributeName="transform" type="rotate" from="0 32 32" to="360 32 32" dur="11s" repeatCount="indefinite"/>
-        </circle>
-      </svg>
-      <div class="loader-kicker" id="loaderKicker">Meridian Launch Complex</div>
-      <h1>LONG ASCENT</h1>
-      <p class="loader-tag">Powered by the Pookoo engine</p>
-      <div class="loader-bar" aria-hidden="true"><span id="loaderBarFill"></span></div>
-      <div class="loader-status" id="loaderStatus">Awakening the renderer</div>
-    </div>
-  </div>
-
-  <div class="error-screen hidden" id="errorScreen" role="alert">
-    <div class="error-card">
-      <div class="error-kicker">Renderer unavailable</div>
-      <h2>Long Ascent could not start</h2>
-      <p id="errorMessage">The Pookoo engine needs WebGPU to render this scene.</p>
-      <ul class="error-tips">
-        <li>Use a current version of Chrome, Edge, Safari or Firefox with hardware acceleration enabled and WebGPU available.</li>
-        <li>Serve the folder over <code>http://localhost</code> — the page must run in a secure context.</li>
-        <li>If the GPU device was lost, close other GPU-heavy tabs and reload.</li>
-      </ul>
-      <div class="error-actions">
-        <button class="primary-btn" id="retryBtn" type="button">Reload</button>
-        <a class="ghost-btn" href="https://developer.mozilla.org/en-US/docs/Web/API/WebGPU_API" target="_blank" rel="noreferrer">About WebGPU</a>
-      </div>
-    </div>
-  </div>
-
-  <noscript>This experience needs JavaScript and WebGPU. Please enable JavaScript and open it in a WebGPU-capable browser.</noscript>
+  <canvas id="stage"></canvas>
   <script>
     // Preload the three external Earth maps used by the Rocket Pod in Orbit
     // scene. They are drawn into offscreen canvases so the C++ scene builder
@@ -496,7 +78,21 @@
         return prefix + path + (path.slice(-5) === '.wasm' ? '?v=' + Date.now() : '');
       }
     };
-    (function () {
+    (async function () {
+      // Canvas text is used for the HUD, so make sure every instrument face is
+      // resident before the game can paint its first frame.
+      try {
+        await Promise.all([
+          document.fonts.load('500 16px "Barlow"'),
+          document.fonts.load('600 16px "Barlow"'),
+          document.fonts.load('600 24px "Barlow Condensed"'),
+          document.fonts.load('700 24px "Barlow Condensed"'),
+          document.fonts.load('400 16px "IBM Plex Mono"'),
+          document.fonts.load('500 16px "IBM Plex Mono"'),
+          document.fonts.load('400 24px "AkiNixieNumber"')
+        ]);
+        await document.fonts.ready;
+      } catch (_) {}
       var script = document.createElement('script');
       script.src = './wasm/long-ascent.js?v=' + Date.now();
       script.async = true;

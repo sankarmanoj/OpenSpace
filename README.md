@@ -4,7 +4,7 @@
 
 Long Ascent is a cooperative space-program game in development; this repository contains two playable 3D environments. **Meridian Launch Complex** holds the 91-metre Long Ascent 07 heavy-lift rocket on Pad 01 — an orange core stage and white boosters beside a grey lattice service tower, swing arms, lightning masts, tank farm, integration hall, grassy headlands and offshore islands in clear morning light over the Nerid coast. The launch is playable: enter flight control and fly a manual, KSP-style ascent with throttle, attitude control, SAS modes, staging and a navball to the 100 km space line.
 
-**Rocket Pod in Orbit** is the second scene: a crewed RP-01 pod above a satellite-textured Earth, with a ceramic command capsule, gold-foil service module, solar wings and a single vacuum engine. Real NASA Blue Marble and Black Marble imagery turns beneath it while weather drifts across the day side and city lights appear beyond the terminator. The pod is flyable: click **Pilot RP-01** to use RCS attitude and translation, SAS modes, a throttleable main engine, an orbit-data HUD and time warp to raise the orbit, coast an elliptical transfer and reset to a circular orbit. A KSP-style full-orbit map — the **Map** camera tab, or **M** while piloting — plots the complete orbit with apoapsis, periapsis and RP-01 markers.
+**Rocket Pod in Orbit** is the second scene: a crewed RP-01 pod above a satellite-textured Earth, with a ceramic command capsule, gold-foil service module, solar wings and a single vacuum engine. Real NASA Blue Marble and Black Marble imagery turns beneath it while weather drifts across the day side and city lights appear beyond the terminator. The pod is flyable: click **Pilot RP-01** to use RCS attitude and translation, SAS modes, a throttleable main engine, an orbit-data HUD and time warp to raise the orbit, coast an elliptical transfer and reset to a circular orbit. A KSP-style full-orbit map — the **Map** camera key, or **M** while piloting — plots the complete orbit with apoapsis, periapsis and RP-01 markers.
 
 The demo runs on **Pookoo**, a compact, dependency-free C++20 game engine built directly on WebGPU and WGSL and compiled to WebAssembly. It focuses on the things that make real-time scenes feel photographic: HDR lighting, image-based reflections, soft sun shadows, a physically based material pipeline, atmospheric perspective and a filmic lens. All geometry, signage, clouds and particles in both scenes are generated at runtime; the orbit scene's three Earth maps are the only external image assets (see [Earth imagery credits](#earth-imagery-credits)). Long Ascent is the game; Pookoo is the engine, and both — renderer, scenes, flight simulation and page shell — are implemented in C++ in the [Pookoo engine](pookoo/) and the [Long Ascent game](game/).
 
@@ -28,7 +28,52 @@ To rebuild the engine and game from the C++ sources:
 
 The first build downloads the emdawnwebgpu port into the repository's `.emcache/`. The page versions the generated loader and WASM per load, so a normal reload picks up a rebuild rather than cached bytes.
 
-The interface starts in **Hero** view of Meridian Launch Complex with the camera drifting slowly. Use the chips and tabs to fly the five cameras, scrub graphics quality, hold the scene clock or hide the interface. To launch, click **Launch Long Ascent 07** in the scene card and press **Space** to ignite stage 1 — see [Manual launch](#manual-launch). To jump straight into the second scene, use the **Meridian | Orbit** switch in the top bar or open `http://localhost:8080/?scene=orbit`; see [Rocket Pod in Orbit](#rocket-pod-in-orbit). Both scenes run at 60 fps at 1920×1200 on the High preset on an Apple M3 Pro in headless Chrome.
+The interface starts in **Hero** view of Meridian Launch Complex with the camera drifting slowly. Every visible control is painted by the game engine into the WebGPU frame; the page itself contains only the canvas, font declarations, Earth-map preloads and the Emscripten loader. Use the in-engine scene keys, camera dock and top control rack to choose cameras, change quality, hold the scene clock or hide the interface. To launch, click **Launch Long Ascent 07** on the mission plate and press **Space** to ignite stage 1 — see [Manual launch](#manual-launch). To jump straight into the second scene, use the **Meridian | Orbit** key or open `http://localhost:8080/?scene=orbit`; see [Rocket Pod in Orbit](#rocket-pod-in-orbit). Both scenes run at 60 fps at 1920×1200 on the High preset at 1× device pixel ratio on an Apple M3 Pro in headless Chrome.
+
+### In-engine instrument interface
+
+The page is not a web interface. `web/index.html` is a bare WebGPU canvas,
+font declarations, the Earth-map preload and the module loader; there is no DOM
+HUD, no HTML button, no CSS skin and no UI JavaScript runtime. Every panel,
+Nixie tube, knob, meter, dialog and hit region is drawn in C++ by the
+`game::Hud` library and composited by Pookoo's final WebGPU overlay pass.
+
+The cockpit uses a **light brushed-aluminum chassis rim over dark smoked glass**,
+ivory keys and knobs, warm Nixie numerals and orange for the primary action;
+blue identifies orbital control and red marks abort or failure. The front-panel
+logic takes its cue from the Braun T1000 reference: one deep display window,
+ordered controls and a single highlighted action. Large faces stay smooth and
+the metal grain is confined to the silver rims, so nothing looks like a texture
+stretched over a card.
+
+- **Explore plate** — a dark mission plate with a framed range clock, printed
+  tuner scale, annunciator badge, briefing and launch/pilot key.
+- **Top control rack** — scene keys, a green tuning-eye signal window, camera
+  drift, graphics knob, pause, fullscreen and hide; in flight/orbit it reduces
+  to the signal lens and the essential hold/hide keys.
+- **Flight HUD** — mission clock and phase, a three-row staging rack, a Nixie
+  flight-data bank (which becomes a ballistic **trajectory** panel above 70 km)
+  and a lower instrument deck with a rotary throttle, silver-bezelled navball,
+  analog G meter and orange stage key.
+- **Orbit HUD** — the same visual language with a blue thrust instrument,
+  orbit map and engine keys, and orbital data.
+- **Result, events and compact layout** — a full engine-painted event banner,
+  a result modal that blocks the underlying controls, and a smaller mobile deck
+  with touch-reachable stage, abort, exit and map keys.
+- **Crisp at any density** — the HUD bitmap is painted at the canvas's native
+  device-pixel resolution (with safety caps for extreme displays), so its text
+  is not a CSS-sized texture upscaled on Retina or HiDPI screens.
+
+The HUD owns its own hit regions: pointer, wheel, keyboard and touch are routed
+through `game/src/ui/app.cpp` into engine actions, and the paint pass records
+which button was clicked. No browser-side UI bindings remain. Read the
+architecture, material rules, component list and research notes in
+[docs/hud.md](docs/hud.md); capture review images live in [docs/ui/](docs/ui/).
+
+![In-engine flight HUD](docs/ui/flight.png)
+
+*Flight HUD — Nixie telemetry, engine-drawn framing, rotary throttle, navball,
+analog G meter and staging key.*
 
 ### Exploring the complex
 
@@ -37,10 +82,10 @@ The interface starts in **Hero** view of Meridian Launch Complex with the camera
 | **Drag** on the scene | Orbit the camera around its target; the horizon, sun and reflections stay live |
 | **Wheel / trackpad scroll** | Zoom in and out |
 | **Double-click** or **R** | Reset the orbit/zoom offsets |
-| **1 – 5** or the bottom tabs | Hero · Launch · Tower · Complex · Coast camera framings |
-| **A** / Drift chip | Toggle the slow cinematic camera drift |
-| **Space** / pause button | Hold or resume scene time (clouds, sea, steam and drift stop) |
-| **Q** / Graphics chip | Cycle High → Balanced → Performance → Cinematic |
+| **1 – 5** or the camera dock keys | Hero · Launch · Tower · Complex · Coast camera framings |
+| **A** / Drift key | Toggle the slow cinematic camera drift |
+| **Space** / Hold key | Hold or resume scene time (clouds, sea, steam and drift stop) |
+| **Q** / Graphics knob | Cycle High → Balanced → Performance → Cinematic |
 | **F** | Toggle fullscreen |
 | **H** | Hide or restore the interface |
 
@@ -59,12 +104,12 @@ Click **Launch Long Ascent 07** in the scene card to enter flight control. The c
 | **T** | Toggle SAS |
 | **F** | Cycle SAS mode: Stability → Prograde → Retrograde → Radial Out → Radial In |
 | **R** | Toggle RCS |
-| **Esc** or the pause button | Hold or resume flight |
-| **Backspace** or **Abort to pad** | Abort the flight and reset to Pad 01 |
+| **Esc** or the Hold key | Hold or resume flight |
+| **Backspace** or the **Abort to pad** key | Abort the flight and reset to Pad 01 |
 | **Drag / wheel / double-click** | Orbit a full 360° around the vehicle, zoom and recentre the flight camera |
 | **H** | Hide or restore the interface |
 
-In explore mode **Space** still holds the scene; in flight mode it is the stage key. **Q**, **A**, **R** and **F** intentionally take over from the explore shortcuts while flying, so use the top-bar buttons for pause, fullscreen and hiding the interface; graphics quality and camera drift are available again on the pad.
+In explore mode **Space** still holds the scene; in flight mode it is the stage key. **Q**, **A**, **R** and **F** intentionally take over from the explore shortcuts while flying, so use the top-control-rack keys for pause, fullscreen and hiding the interface; graphics quality and camera drift are available again on the pad.
 
 The page also supports deep links:
 
@@ -91,26 +136,26 @@ Long Ascent 07 is split into three dynamic stage groups — two side boosters, a
 | **2** | Jettisons both side boosters as falling debris |
 | **3** | Separates the core stage, ignites the upper-stage engine and continues on the remaining stack |
 
-The HUD follows the Kerbal Space Program instrument-cluster layout: a mission clock and phase at the top-left, a staging stack down the left with per-propulsion-stage delta-v and propellant, flight data on the right, and a bottom-centre instrument cluster with the throttle, a bezel-mounted navball (speed above, heading/pitch below, prograde/retrograde markers, SAS/RCS indicators), a G-force tape and the next-stage control. Altitude, vertical speed, downrange distance, TWR, mass, max Q, mission time, SAS state and the current SAS mode stay in view; the exo-atmospheric panel keeps the ballistic profile and apogee readouts. Engine plumes are additive, while the exhaust trail and pad cloud are dynamic particle systems.
+The in-engine HUD follows the Kerbal Space Program instrument-cluster layout: a Nixie mission clock and phase at the top-left, a staging stack down the left with per-stage delta-v and propellant, a flight-data bank on the right, and a lower instrument deck with a rotary throttle, a bezel-mounted navball (speed above, heading/pitch below, prograde/retrograde markers, SAS/RCS indicators), an analog G meter and the next-stage key. Altitude, vertical speed, downrange distance, TWR, mass, max Q, mission time, SAS state and the current SAS mode stay in view; above 70 km the right-hand bank becomes a ballistic-profile trajectory panel with estimated apogee and time to it. Engine plumes are additive, while the exhaust trail and pad cloud are dynamic particle systems.
 
 Above 6 km the flight hands the view over to a KSP-style scaled-space planet. The local Meridian scenery and sea are grouped, fogged into a blue veil and hidden; a procedural 600 km globe takes over with land, ocean and cloud detail, a limb-relative air glow and — once the camera is above the 70 km atmosphere — an additive atmosphere shell. The low cloud deck is real volumetric geometry a couple of kilometres up, so the rocket climbs into and out of it before the hand-off; the local deck then retires with the terrain as the sky turns a deeper blue and fades into the procedural star field. The same 600 km radius drives the flight model's gravity falloff.
 
-At 70 km the launch panel is replaced by an exo-atmospheric HUD: a ballistic profile chart with the planet limb, atmosphere, 100 km target, current position and estimated apogee; altitude, speed, estimated apogee and time to it, mass, upper-stage propellant, SAS/RCS/engine state and the camera controls. The final-stage column retires once the last stage is spent. The apogee and time-to-apogee readouts are vertical ballistic estimates under the 600 km planet's gravity (assuming engines are cut), not orbital elements.
+At 70 km the right-hand flight-data bank is replaced by an exo-atmospheric trajectory instrument: a ballistic profile chart with the planet limb, atmosphere, 100 km target, current position and estimated apogee, plus altitude, vertical speed, an apogee estimate, time to apogee, engine state and mass. The mission clock, staging stack and lower control deck remain live. The apogee and time-to-apogee readouts are vertical ballistic estimates under the 600 km planet's gravity (assuming engines are cut), not orbital elements.
 
 | | |
 | --- | --- |
-| ![Powered ascent with the flight HUD](docs/long-ascent-flight.jpg) | ![Planet-scale view above the cloud deck](docs/long-ascent-altitude.jpg) |
-| **Powered ascent** — booster and core propellant burn, with the pad cloud behind | **High altitude** — the local world has handed off to the scaled-space planet |
+| ![Powered ascent with the flight HUD](docs/long-ascent-flight.jpg) | ![High-altitude trajectory HUD](docs/long-ascent-altitude.jpg) |
+| **Powered ascent** — the engine-drawn flight data bank and control deck over the coast | **High altitude** — the trajectory instrument replaces the flight-data bank at 70 km |
 
-![Exo-atmospheric flight HUD with ballistic profile above the planet](docs/long-ascent-space.jpg)
+![In-engine flight result dialog](docs/long-ascent-space.jpg)
 
-*Space flight — the exo-atmospheric HUD at 142 km, with the ballistic profile and the planet below.*
+*Space reached — the engine-painted result dialog holds the flight for review at the 100 km line.*
 
 The current objective is to cross the **100 km space line**, not to enter orbit. Reaching it holds the flight and opens a result card with **Continue flight** and **Return to pad**; a ground contact shows **Vehicle lost**. The launch flight controller does not yet include orbital mechanics, an orbital map, time warp or RCS translation; the orbit scene below has its own lightweight orbital control model.
 
 ## Rocket Pod in Orbit
 
-The second scene is a self-contained low-Earth-orbit diorama. Open it with the **Meridian | Orbit** switch in the top bar or straight from a link:
+The second scene is a self-contained low-Earth-orbit diorama. Open it with the **Meridian | Orbit** key in the engine HUD or straight from a link:
 
 ```text
 http://localhost:8080/?scene=orbit
@@ -118,9 +163,9 @@ http://localhost:8080/?scene=orbit&preset=limb
 http://localhost:8080/?scene=orbit&preset=pod&hud=0&auto=0&paused=1
 ```
 
-The pod hangs 40 km above the planet. Outside control mode, drag to orbit the camera, scroll to zoom, and use the **Orbit · Limb · Pod · Planet · Terminator · Map** camera tabs (keys **1–6**) for the six framings. The **Launch** entry is hidden in space; **Pilot RP-01** takes its place. The graphics, drift, hold and hide controls work as they do at Meridian. The pod rolls slowly, the Earth turns beneath it, the weather drifts relative to the surface, the navigation strobe pulses and the terminator carries the Black Marble city lights into view.
+The pod hangs 40 km above the planet. Outside control mode, drag to orbit the camera, scroll to zoom, and use the **Orbit · Limb · Pod · Planet · Terminator · Map** camera keys (keys **1–6**) for the six framings. The **Launch** key is hidden in space; **Pilot RP-01** takes its place. The scene keys, graphics knob, drift toggle, hold and hide controls work as they do at Meridian. The pod rolls slowly, the Earth turns beneath it, the weather drifts relative to the surface, the navigation strobe pulses and the terminator carries the Black Marble city lights into view.
 
-Click **Pilot RP-01** to take manual control. The camera pulls back to a control framing and the orbit HUD replaces the scene card and dock; drag, wheel and double-click still move the camera. While the HUD is up, W/A/S/D/Q/E, Space, T/F, R, the arrow keys, comma/period and Backspace are flight controls rather than view shortcuts; the graphics, hold and hide buttons remain available.
+Click **Pilot RP-01** to take manual control. The camera pulls back to a control framing and the orbit HUD replaces the scene card and dock; drag, wheel and double-click still move the camera. While the HUD is up, W/A/S/D/Q/E, Space, T/F, R, the arrow keys, comma/period and Backspace are flight controls rather than view shortcuts; the hold, fullscreen and hide keys remain available, while graphics and camera drift return on leaving control.
 
 | | |
 | --- | --- |
@@ -141,7 +186,7 @@ Click **Pilot RP-01** to take manual control. The camera pulls back to a control
 
 ### Flying RP-01
 
-While the orbit HUD is up, the pod uses the instrument-cluster layout from the launch flight: throttle gauge, navball, engine block, orbit data and event callouts. The camera still orbits with drag, wheel and double-click, so every angle of the pod remains inspectable during a burn.
+While the orbit HUD is up, the pod uses the instrument-cluster layout from the launch flight: rotary throttle, bezel-mounted navball, engine key, orbit data and engine-painted event banners. The camera still orbits with drag, wheel and double-click, so every angle of the pod remains inspectable during a burn.
 
 | Input | Action |
 | --- | --- |
@@ -157,12 +202,12 @@ While the orbit HUD is up, the pod uses the instrument-cluster layout from the l
 | **R** | Toggle RCS; with it on, arrow keys translate along the pod's nose and wing axes |
 | **, / .** | Time warp down / up: ×1, ×5, ×20, ×100 |
 | **Backspace** | Reset to a circular 40 km orbit with full propellant |
-| **Esc** or the pause button | Hold or resume the orbital simulation |
+| **Esc** or the Hold key | Hold or resume the orbital simulation |
 | **H** | Hide or restore the interface |
-| **M** | Toggle the full-orbit map while piloting (also the **Orbit map** button in the HUD) |
+| **M** | Toggle the full-orbit map while piloting (also the **Orbit map** key in the HUD) |
 | **EXIT ORBIT CONTROL** | Leave manual control and return to the previous orbit camera framing |
 
-The **Map** tab (key **6**) frames the whole orbital ellipse around Earth; while piloting, **M** or the **Orbit map** button toggles the same view without leaving manual control. The map draws the complete orbit through RP-01, billboard apoapsis/periapsis markers, and a stable full-orbit framing even as burns raise apoapsis. The engine plume was also rebuilt as a soft, view-angle-faded vacuum plume driven by a dedicated additive shader, and the procedural star field now reconstructs its ray from camera rotation only so orbital stars stay fixed as the pod climbs.
+The **Map** camera key (key **6**) frames the whole orbital ellipse around Earth; while piloting, **M** or the **Orbit map** key toggles the same view without leaving manual control. The map draws the complete orbit through RP-01, billboard apoapsis/periapsis markers, and a stable full-orbit framing even as burns raise apoapsis. The engine plume was also rebuilt as a soft, view-angle-faded vacuum plume driven by a dedicated additive shader, and the procedural star field now reconstructs its ray from camera rotation only so orbital stars stay fixed as the pod climbs.
 
 ![The full-orbit map](docs/rocket-pod-orbit-map.jpg)
 
@@ -183,13 +228,13 @@ The Earth maps are served locally from `web/assets/earth/`; nothing is fetched f
 
 | | |
 | --- | --- |
-| ![Hero, no interface](docs/long-ascent-hero-raw.jpg) | ![Launch, low angle](docs/long-ascent-launch.jpg) |
+| ![Hero, interface hidden](docs/long-ascent-hero-raw.jpg) | ![Launch, low angle](docs/long-ascent-launch.jpg) |
 | **Hero** — the full vehicle, Pad 01 and morning light | **Launch** — nine engines above the flame trench |
 | ![Tower](docs/long-ascent-tower.jpg) | ![Complex](docs/long-ascent-complex.jpg) |
 | **Tower** — swing arms, crew access and floodlights | **Complex** — hardstand, tanks, water tower, hall and coast |
 | ![Coast](docs/long-ascent-coast.jpg) | **Coast** — tidal flats, offshore islands and open water beyond Pad 01 |
 
-These environment captures are made without the interface; the Coast tab shows the shoreline, the tidal shallows and the far islands that sit behind the pad in the other framings.
+These environment captures are made with the HUD hidden; the Coast view shows the shoreline, the tidal shallows and the far islands that sit behind the pad in the other framings.
 
 Every detail is real geometry or a procedural shader:
 
@@ -204,7 +249,7 @@ Every detail is real geometry or a procedural shader:
 
 ## The Pookoo engine
 
-Pookoo is deliberately small, readable and dependency-free. The engine, the game and the page shell are C++20, compiled to WebAssembly with Emscripten and the emdawnwebgpu port; the WebGPU C API and WGSL are the only runtime underneath them. The WGSL sources live alongside the C++ and are resolved at build time by a small include preprocessor, so the page only loads a single generated loader and the WASM module. The DOM/HUD layer is driven from C++ through Emscripten's HTML5 and embind bridges.
+Pookoo is deliberately small, readable and dependency-free. The engine, the game, the in-engine HUD and the input shell are C++20, compiled to WebAssembly with Emscripten and the emdawnwebgpu port; the WebGPU C API and WGSL are the only runtime underneath them. The WGSL sources live alongside the C++ and are resolved at build time by a small include preprocessor. The Long Ascent page contains only a WebGPU canvas, font declarations, credited Earth-map preloads and the generated Emscripten loader — the visible HUD is painted by the C++ game and composited by the WebGPU renderer, not by HTML.
 
 | Layer | What it does |
 | --- | --- |
@@ -215,7 +260,7 @@ Pookoo is deliberately small, readable and dependency-free. The engine, the game
 | **Materials & assets** (`pookoo/src/material/material.cpp`, `pookoo/src/platform/canvas2d.cpp`) | PBR/foliage/terrain/pad/water/flame/plume/planet/atmosphere material definitions, sRGB linearisation, C++-driven Canvas2D procedural textures (signage, wordmarks, grass/shrub cards, tileable turf and particle noise), text decals and LED signs. |
 | **Math & noise** (`pookoo/include/pookoo/math.hpp`) | Column-major `mat4`, quaternion helpers, projectors, inverse/transpose/normal matrices, colour conversion, seeded RNG, value noise and fBm. |
 | **Shaders** (`pookoo/shaders/*.wgsl`) | Sky model with a star field and altitude-aware horizon, IBL baking, shadow depth, PBR/foliage/terrain/pad/water/flame/plume/planet/atmosphere materials, a world-space volumetric cloud pass, soft particles, bloom and composite. Includes are resolved into `src/shader_sources.hpp` at build time. |
-| **Game** (`game/src/scenes/meridian/`, `game/src/scenes/orbit/`, `game/src/objects/`, `game/src/flight/`, `game/src/ui/`) | The Meridian complex (about 193 draws and 550K triangles at rest, built procedurally at load), the Rocket Pod in Orbit scene and its full-orbit map, the manual flight model and navball, scene switching and the camera/input/HUD/page shell. Scene entities derive from `game::Object` and are owned by `game::GameScene`; the rocket is split into dynamic core, upper and booster hierarchies with separate flame meshes, and a hidden 600 km scaled-space planet is generated for high-altitude flight. |
+| **Game** (`game/src/scenes/meridian/`, `game/src/scenes/orbit/`, `game/src/objects/`, `game/src/flight/`, `game/src/ui/`) | The Meridian complex (about 193 draws and 550K triangles at rest, built procedurally at load), the Rocket Pod in Orbit scene and its full-orbit map, the manual flight model and navball, scene switching, the camera/input shell and the **engine-drawn HUD**. Scene entities derive from `game::Object` and are owned by `game::GameScene`; the rocket is split into dynamic core, upper and booster hierarchies with separate flame meshes, and a hidden 600 km scaled-space planet is generated for high-altitude flight. |
 
 ### Frame graph
 
@@ -226,6 +271,7 @@ Pookoo is deliberately small, readable and dependency-free. The engine, the game
 5. **Transparent pass** — textured decals, additive rocket exhaust and soft steam/vapour and exhaust billboards share the MSAA target and depth buffer, then resolve to HDR for post. Because clouds are composited before this pass, particles always sit in front of the deck.
 6. **Bloom** — a Karis-weighted bright pass, then six downsample levels with normalized 13-tap weights, mixed back in the composite.
 7. **Composite** — exposure, bloom, an analytic anamorphic lens flare, ACES filmic tone mapping, saturation/contrast grade, warm-highlight/cool-shadow split tone, vignette, display-space film grain and sRGB encoding.
+8. **Engine HUD overlay** — the game paints its HUD into an RGBA bitmap; `Renderer::setUiImage` uploads it and a fullscreen, straight-alpha WebGPU overlay pass composites it over the finished frame. The page never adds DOM controls on top of the canvas.
 
 The opaque and transparent submits are split on purpose: the resolved depth MRT is only read in the second submit, so no texture is ever sampled while it is a render target.
 
@@ -247,14 +293,22 @@ The opaque and transparent submits are split on purpose: the resolved depth MRT 
 
 ### Quality tiers
 
-| Preset | Internal scale | Max output pixels | Max DPR | Shadow map |
+| Preset | Scene scale | Scene render cap | Scene DPR cap | Shadow map |
 | --- | ---: | ---: | ---: | ---: |
-| **Cinematic** | 1.12× | 2.6 MP | 1.6 | 4096² |
+| **Cinematic** | 1.12× | 3.3 MP | 1.6 | 4096² |
 | **High** (default) | 1.0× | 2.4 MP | 2.0 | 4096² |
-| **Balanced** | 0.86× | 1.7 MP | 1.5 | 2048² |
-| **Performance** | 0.72× | 1.0 MP | 1.25 | 1024² |
+| **Balanced** | 0.86× | 1.3 MP | 1.5 | 2048² |
+| **Performance** | 0.72× | 0.5 MP | 1.25 | 1024² |
 
-Targets are capped separately, so high-DPI phones and 4K monitors stay inside a safe pixel budget while the composite always fills the canvas. Switching quality recreates only targets, bloom bind groups and the shadow map; pipelines are compiled once at boot. Graphics quality and camera-drift preference are remembered in `localStorage` and can be overridden by the URL.
+The canvas, swap chain, composite and engine HUD now follow the display's real
+pixel density (capped at 16 MP / 8192 px for extreme displays). Quality presets
+only reduce the internal **3D scene** target, bloom work and shadow size; the
+completed 3D image is upscaled into the full-resolution frame and then covered
+by the native-resolution HUD. That keeps text crisp on 2×/3× displays without
+paying for a full-resolution 3D scene. Switching quality recreates only targets,
+bloom bind groups and the shadow map; pipelines are compiled once at boot.
+Graphics quality and camera-drift preference are remembered in `localStorage` and
+can be overridden by the URL.
 
 ### Use Pookoo from C++
 
@@ -290,13 +344,14 @@ engine->init([engine]() {
 Useful entry points (all declared in `pookoo/include/pookoo/`):
 
 - `Engine` — `init(onReady, onError)`, `setScene(scene)`, `start()`, `stop()`, `setPaused(bool)`, `setQuality(name)`, `setTimeScale(n)`, `applySize()`; configure it with `EngineCallbacks{onStage, onDeviceLost, onFrame}`.
+- `Renderer` — `setUiImage(rgba, width, height)` / `setUiVisible(bool)` upload an engine-painted HUD bitmap for the final overlay pass; `setShadowMapSize`, frame stats, resize and output sizes are also public.
 - `Scene` — root `Node` hierarchy, `PerspectiveCamera`, `Sky`, point lights, fog, `post` settings and `onUpdate(dt, time)`. Mark moving meshes `dynamic = true` so their object uniforms are rewritten each frame.
 - Geometry — the `MeshBuilder` primitives (box, quad, plane, lathe, cylinder, sphere, curved decal, tube, catenary, beams) and `Geometry` buffers with bounds.
 - Materials — `MaterialBuilder` via `pookoo::material(name)…build()` with the `pbr`, `foliage`, `terrain`, `pad`, `water`, `flame`, `planet` and `atmosphere` shaders; procedural textures via `canvasTexture`, `Canvas2D`, `textDecal`, `lightSignTexture`, `flagTexture`, `particleNoiseTexture` and `TextureAsset`.
 - `FxSystem` and `scene->fx` for soft-particle systems (see `buildSteam()` and the dynamic `flight-smoke` bank in `game/src/scenes/meridian/effects/effects.cpp`).
 - `scene->terrainMap`, `terrainMapTransform`, `terrainMapRange` for terrain/water shaders that need a CPU-baked height field.
 
-The game is the worked example: `game/src/scenes/meridian/meridian_scene.cpp` assembles the ground scene from terrain, launch-complex, support and vegetation objects; `game/src/scenes/orbit/orbit_scene.cpp` builds the satellite-map planet, spinning hierarchy, tight shadow fit, procedural rocket pod and full-orbit map; `game/src/objects/` contains one folder per object type; `game/src/flight/` holds the flight model and navball; and `game/src/ui/` is the DOM/camera/input shell and hook. See [`game/README.md`](game/README.md) for the object model and scene ownership.
+The game is the worked example: `game/src/scenes/meridian/meridian_scene.cpp` assembles the ground scene from terrain, launch-complex, support and vegetation objects; `game/src/scenes/orbit/orbit_scene.cpp` builds the satellite-map planet, spinning hierarchy, tight shadow fit, procedural rocket pod and full-orbit map; `game/src/objects/` contains one folder per object type; `game/src/flight/` holds the flight model and navball; and `game/src/ui/` is the application shell, in-engine HUD integration, input and hook. See [`game/README.md`](game/README.md) for the object model and scene ownership.
 
 ## Project layout
 
@@ -329,25 +384,29 @@ game/
     scenes/meridian/         MeridianScene + materials/textures/effects
     scenes/orbit/            OrbitScene, OrbitPodController, orbit display state
     flight/                  RocketFlight, flight data and navball
-    ui/                      application shell and page hook
+    ui/                      HUD API, application shell and debug hook
   src/                       C++ implementations mirroring the include tree
   build.sh                   compiles the game and links pookoo/build/libpookoo.a
 web/
-  index.html                 Long Ascent demo page, semantic HUD and loader
-  styles.css                 visual system, responsive layout, reduced-motion rules
+  index.html                 bare WebGPU canvas, font declarations, Earth preload and module loader
+  assets/fonts/              vendored Barlow, IBM Plex Mono and AkiNixie fonts + licences
   assets/earth/              credited Earth day, cloud and night maps + CREDITS.md
   wasm/long-ascent.js        generated Emscripten loader (toolchain glue)
-  wasm/long-ascent.wasm      the C++ engine + game
+  wasm/long-ascent.wasm      the C++ engine + game + engine-painted HUD
   aether/                    archived Aether Drift web build (legacy prototype)
 tools/
   cdp_pookoo.mjs             generic headless-Chrome screenshot/probe harness
-  long_ascent_e2e.mjs        end-to-end UI and input checks for Meridian over CDP
+  hud_e2e.mjs                in-engine HUD action, hover/key and hit-region checks over CDP
+  long_ascent_e2e.mjs        camera, pause, hide/restore, quality and input checks for Meridian
   orbit_e2e.mjs              orbit cameras, full-orbit map, control and deep-link checks
   launch_e2e.mjs             launch control, KSP keys, staging and mission checks over CDP
   geometry_audit.mjs         compiles and runs the C++ winding/normal audit
+  ui_capture.mjs             headless-Chrome capture helper for the game HUD
 docs/
+  hud.md                     in-engine HUD architecture, device rules, API and research notes
+  ui/                        engine-HUD review captures (flight, trajectory, result, orbit, mobile)
   long-ascent-*.jpg          Long Ascent captures (hero, launch, tower, complex, coast, mobile,
-                             flight, altitude, space)
+                             flight, altitude, result)
   rocket-pod-*.jpg           Rocket Pod in Orbit captures (interface, hero, control, Earth, night)
   long-ascent-design.md      earlier design study kept for reference
   aether/                    archived Aether Drift captures
@@ -369,21 +428,23 @@ The browser test harnesses need Node 22+ (for the built-in WebSocket) and Google
 ./game/build.sh
 ./serve.sh 8080 &
 node tools/geometry_audit.mjs
+node tools/hud_e2e.mjs http://127.0.0.1:8080/
+# 39/39 checks: engine-painted buttons clicked at their recorded centres — scene switch,
+# camera keys, drift, quality, pause, hide/restore, launch, stage, abort, orbit pilot,
+# orbit map, engine burn, orbit exit, result dialog, continue, keyboard hide, HiDPI
+# texture resolution and zero console errors.
 node tools/long_ascent_e2e.mjs http://127.0.0.1:8080/
-# 29/29 checks: presets + transitions, scene card, drift toggle, pointer drag orbit,
-# wheel zoom, hold/resume clock, HUD hide/restore, keyboard shortcuts, quality cycle,
-# settled frame rate, and zero console errors.
+# 27/27 checks: presets + transitions, pointer drag orbit, wheel zoom, hold/resume clock,
+# HUD hide/restore, keyboard shortcuts, quality cycle, settled frame rate and no errors.
 node tools/orbit_e2e.mjs http://127.0.0.1:8080/
-# 71/71 checks: scene switch, orbit camera tabs and 1-6 keys, pointer orbit, wheel zoom,
-# double-click recentre, full-orbit map tab and pilot map toggle, Pilot RP-01 entry,
-# control HUD state, SAS prograde alignment,
-# main-engine burn and cutoff, RCS, SAS modes, manual attitude, time warp, orbit reset,
-# exit framing, return to Meridian, direct orbit deep link, and no console errors.
+# 64/64 checks: scene switch, orbit camera keys and 1–6, pointer orbit, wheel zoom,
+# double-click recentre, full-orbit map key and pilot map toggle, Pilot RP-01 entry,
+# control HUD state, SAS prograde alignment, main-engine burn and cutoff, RCS, SAS modes,
+# manual attitude, time warp, orbit reset, exit framing, return to Meridian, direct deep link.
 node tools/launch_e2e.mjs http://127.0.0.1:8080/
-# 56/56 checks: launch control, Space ignition, KSP attitude/throttle/SAS/RCS keys,
-# booster + core staging, reset, full 360° flight-camera orbit, a fast-forwarded
-# 100 km ascent with result/continue, the scaled-space hand-off, the exo-atmospheric
-# ballistic-profile HUD, crash result, and zero console errors.
+# 53/53 checks: launch control, Space ignition, KSP attitude/throttle/SAS/RCS keys,
+# booster + core staging, reset, full 360° flight-camera orbit, a fast-forwarded 100 km
+# ascent with result/continue, the scaled-space hand-off, crash result and no errors.
 ```
 
 For arbitrary screenshots, deep-link inspection or quick experiments:
@@ -394,18 +455,18 @@ node tools/cdp_pookoo.mjs --url 'http://127.0.0.1:8080/?preset=tower&hud=0&auto=
   --width 1920 --height 1200 --out test/tower.png --wait 2500
 ```
 
-The test run reported in this README was performed in headless Chrome 159 on an Apple M3 Pro (Metal). High quality held a locked 60 fps at 1440×900 and 1920×1200 with the default MSAA/HDR/shadow settings, including during powered flight with the navball, exhaust flames and dynamic smoke active, and in the 14 km scaled-space planet view. The E2E suite intentionally leaves `--shots` off while measuring sustained frame rate; headless Chrome's screenshot capture can starve the frame loop in the middle of a run, while the standalone captures in `docs/` were taken with the same High preset at a steady 60 fps.
+The test run reported in this README was performed in headless Chrome 159 on an Apple M3 Pro (Metal) at 1× device pixel ratio. High quality held a locked 60 fps at 1440×900 and 1920×1200 with the default MSAA/HDR/shadow settings, including during powered flight with the navball, exhaust flames and dynamic smoke active, and in the 14 km scaled-space planet view. The E2E suite intentionally leaves `--shots` off while measuring sustained frame rate; headless Chrome's screenshot capture can starve the frame loop in the middle of a run, while the standalone captures in `docs/` were taken with the same High preset at a steady 60 fps.
 
 ## Status and limitations
 
-- **WebGPU is required.** There is no WebGL fallback; if WebGPU is missing or the device is lost, the page shows a clear recovery screen. Test on a current Chrome/Edge first; Safari and Firefox WebGPU support varies by release and driver.
+- **WebGPU is required.** There is no WebGL fallback and no HTML error panel; if WebGPU is missing or the device is lost, the game logs the failure to the console and raises a native browser alert. Test on a current Chrome/Edge first; Safari and Firefox WebGPU support varies by release and driver.
 - **Single sun shadow map**, fitted to the active scene’s casters (the launch complex at Meridian, or the pod with a tight pod-sized fit in orbit). There are no cascaded shadow maps, SSAO, screen-space reflections or temporal anti-aliasing. The HUD label “Shadow 4K” describes the sun map.
 - **Forward renderer.** Up to four point lights and one directional light; no clustered light culling or many-light deferred path.
-- **Geometry is procedural and ships with the code.** There is no glTF/OBJ/FBX importer, skeletal animation, general rigid-body physics, audio engine, save system or networking layer. Both scene builders generate their own meshes, animation, camera rig, shader materials and (at Meridian) particle instances in C++ at load. The DOM/HUD shell is driven from C++ through Emscripten's HTML5/embind bridges and stays outside the WebGPU renderer.
+- **Geometry is procedural and ships with the code.** There is no glTF/OBJ/FBX importer, skeletal animation, general rigid-body physics, audio engine, save system or networking layer. Both scene builders generate their own meshes, animation, camera rig, shader materials and (at Meridian) particle instances in C++ at load. The HUD is painted by the C++ game into a Canvas2D bitmap and composited by the WebGPU overlay pass; it is not a DOM layer.
 - **Launching is a point-mass ascent to 100 km, not orbital flight.** The current flight controller models stage masses, thrust, specific impulse, propellant, gravity and drag; gravity falls off with the 600 km planet radius, but the trajectory is integrated against a local vertical rather than an orbit. There is no orbital mechanics, orbital map, time warp, RCS translation, landing or recovery in the launch flight controller yet. The high-altitude planet is a low-detail procedural proxy, not terrain-accurate geography or a day/night simulation; the space HUD's apogee and time-to-apogee are vertical ballistic estimates, not orbital elements. The camera can orbit a full 360° and swing above or below the vehicle, with a ground guard near the pad. The manual launch has three stage commands and a target of the 100 km space line; the wider campaign, docking, contracts and multiplayer in the design study remain unimplemented. The separate Rocket Pod in Orbit scene is a flyable low-orbit demonstration with the simplified orbit controller described above.
-- **One external image set.** Fonts are system stacks, and every mesh, sign, marking, sky, procedural texture and noise field is generated in code. The orbit scene additionally loads three credited Earth maps from `web/assets/earth/` (NASA Blue Marble, NASA Black Marble and Solar System Scope clouds) into canvases at startup; no other external assets, fonts or network requests are used.
+- **External assets.** The only non-code assets are the three credited Earth maps in `web/assets/earth/` (NASA Blue Marble, NASA Black Marble and Solar System Scope clouds) and the vendored instrument fonts in `web/assets/fonts/` (Barlow, Barlow Condensed, IBM Plex Mono and AkiNixie). Every mesh, sign, marking, sky, procedural texture and noise field is generated in code; scene text decals are rasterized through Canvas2D at load.
 - **Foliage is card-based.** Grass and shrubs are alpha-cutout cards (three crossed planes per clump) rather than full blade-level geometry, trading a little silhouette fidelity for draw-call and triangle economy. A near-camera fragment cull keeps camera fly-throughs from filling the screen with a single card.
-- **Performance figures are one machine.** Headless Chrome is a moving target for timing; use the live FPS chip as the source of truth and drop to Balanced or Performance on integrated GPUs.
+- **Performance figures are one machine.** Headless Chrome is a moving target for timing; use the live FPS readout in the engine metadata strip as the source of truth and drop to Balanced or Performance on integrated GPUs.
 
 ## Legacy prototype: Aether Drift
 

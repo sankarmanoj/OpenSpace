@@ -19,6 +19,7 @@ MODULES = {
     "kParticlesWgsl": "particles.wgsl",
     "kBloomWgsl": "bloom.wgsl",
     "kCompositeWgsl": "composite.wgsl",
+    "kOverlayWgsl": "overlay.wgsl",
 }
 
 sources = {p.name: p.read_text(encoding="utf-8") for p in SHADERS.glob("*.wgsl")}

@@ -7,11 +7,17 @@ using emscripten::val;
 
 namespace pookoo {
 
-Canvas2D::Canvas2D(int width, int height) : width_(width), height_(height) {
+Canvas2D::Canvas2D(int width, int height, bool willReadFrequently) : width_(width), height_(height) {
     canvas_ = val::global("document").call<val>("createElement", std::string("canvas"));
     canvas_.set("width", width);
     canvas_.set("height", height);
-    ctx_ = canvas_.call<val>("getContext", std::string("2d"));
+    if (willReadFrequently) {
+        val options = val::object();
+        options.set("willReadFrequently", true);
+        ctx_ = canvas_.call<val>("getContext", std::string("2d"), options);
+    } else {
+        ctx_ = canvas_.call<val>("getContext", std::string("2d"));
+    }
 }
 
 Canvas2D::Canvas2D(val existingCanvas) : canvas_(std::move(existingCanvas)) {
@@ -33,6 +39,10 @@ void Canvas2D::setLineCap(const std::string& cap) { ctx_.set("lineCap", cap); }
 void Canvas2D::setGlobalAlpha(float alpha) { ctx_.set("globalAlpha", alpha); }
 void Canvas2D::setShadowColor(const std::string& color) { ctx_.set("shadowColor", color); }
 void Canvas2D::setShadowBlur(float blur) { ctx_.set("shadowBlur", blur); }
+void Canvas2D::setShadowOffset(float x, float y) {
+    ctx_.set("shadowOffsetX", x);
+    ctx_.set("shadowOffsetY", y);
+}
 void Canvas2D::setLetterSpacing(float pixels) { ctx_.set("letterSpacing", std::to_string(pixels) + "px"); }
 void Canvas2D::setImageSmoothingEnabled(bool enabled) { ctx_.set("imageSmoothingEnabled", enabled); }
 void Canvas2D::setImageSmoothingQuality(const std::string& quality) { ctx_.set("imageSmoothingQuality", quality); }
@@ -55,6 +65,9 @@ void Canvas2D::restore() { ctx_.call<void>("restore"); }
 void Canvas2D::translate(float x, float y) { ctx_.call<void>("translate", x, y); }
 void Canvas2D::scale(float sx, float sy) { ctx_.call<void>("scale", sx, sy); }
 void Canvas2D::rotate(float radians) { ctx_.call<void>("rotate", radians); }
+void Canvas2D::resetTransform() {
+    ctx_.call<void>("setTransform", 1.0, 0.0, 0.0, 1.0, 0.0, 0.0);
+}
 
 void Canvas2D::beginPath() { ctx_.call<void>("beginPath"); }
 void Canvas2D::closePath() { ctx_.call<void>("closePath"); }

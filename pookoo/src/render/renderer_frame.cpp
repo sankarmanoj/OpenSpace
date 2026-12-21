@@ -417,6 +417,11 @@ void Renderer::Impl::render(Scene* s) {
         wgpuRenderPassEncoderSetPipeline(pass, pipelines.composite);
         wgpuRenderPassEncoderSetBindGroup(pass, 0, targets.compositeBindGroup, 0, nullptr);
         wgpuRenderPassEncoderDraw(pass, 3, 1, 0, 0);
+        if (uiVisible && uiBindGroup && pipelines.overlay) {
+            wgpuRenderPassEncoderSetPipeline(pass, pipelines.overlay);
+            wgpuRenderPassEncoderSetBindGroup(pass, 0, uiBindGroup, 0, nullptr);
+            wgpuRenderPassEncoderDraw(pass, 3, 1, 0, 0);
+        }
         wgpuRenderPassEncoderEnd(pass);
         wgpuRenderPassEncoderRelease(pass);
     }

@@ -6,7 +6,7 @@
 
 namespace game {
 
-/** Draws the navball into an existing canvas (app-owned HUD canvas). */
+/** Draws the navball into a HUD-owned offscreen canvas. */
 void drawNavball(pookoo::Canvas2D& canvas, const NavballState& state);
 
 } // namespace game

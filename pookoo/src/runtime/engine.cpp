@@ -224,15 +224,34 @@ void Engine::applySize() {
         cssH = 720.0;
     }
     const double dprRaw = EM_ASM_DOUBLE({ return (typeof window !== 'undefined' && window.devicePixelRatio) || 1; });
-    const float dpr = float(std::min(dprRaw, double(quality_.maxDpr)));
-    int outW = std::max(2, int(std::lround(cssW * dpr)));
-    int outH = std::max(2, int(std::lround(cssH * dpr)));
-    const double outScale = std::min(1.0, std::sqrt(double(quality_.maxPixels) / (double(outW) * double(outH))));
+    // The canvas, swap chain, composite and engine HUD run at the display's
+    // actual pixel density. This is what keeps text crisp on HiDPI/Retina
+    // screens; an engine UI layer must not be an upscaled low-DPI bitmap.
+    // Cap the output only for extreme displays, not for quality tiers.
+    const double maxOutputPixels = 16000000.0;
+    int outW = std::max(2, int(std::lround(cssW * dprRaw)));
+    int outH = std::max(2, int(std::lround(cssH * dprRaw)));
+    const double outScale = std::min({
+        1.0,
+        std::sqrt(maxOutputPixels / (double(outW) * double(outH))),
+        8192.0 / double(std::max(outW, outH)),
+    });
     outW = std::max(2, int(std::lround(outW * outScale)));
     outH = std::max(2, int(std::lround(outH * outScale)));
 
-    int renderW = std::max(2, int(std::lround(outW * quality_.scale)));
-    int renderH = std::max(2, int(std::lround(outH * quality_.scale)));
+    // Quality presets still control the 3D scene render target exactly as
+    // before. Compute that target from the clamped quality DPR and pixel
+    // budget, independently of the native-resolution display surface.
+    const double sceneDpr = std::min(dprRaw, double(quality_.maxDpr));
+    const int sceneOutW = std::max(2, int(std::lround(cssW * sceneDpr)));
+    const int sceneOutH = std::max(2, int(std::lround(cssH * sceneDpr)));
+    const double sceneScale = std::min(1.0, std::sqrt(double(quality_.maxPixels) /
+        (double(sceneOutW) * double(sceneOutH))));
+    const int sceneW = std::max(2, int(std::lround(sceneOutW * sceneScale)));
+    const int sceneH = std::max(2, int(std::lround(sceneOutH * sceneScale)));
+
+    int renderW = std::max(2, int(std::lround(sceneW * quality_.scale)));
+    int renderH = std::max(2, int(std::lround(sceneH * quality_.scale)));
     const double renderScale = std::min(1.0, std::sqrt(double(quality_.maxRenderPixels) / (double(renderW) * double(renderH))));
     renderW = std::max(2, int(std::lround(renderW * renderScale)));
     renderH = std::max(2, int(std::lround(renderH * renderScale)));
@@ -244,7 +263,9 @@ void Engine::applySize() {
     size_.outputHeight = outH;
     size_.renderWidth = renderW;
     size_.renderHeight = renderH;
-    size_.dpr = dpr;
+    // Effective output density after the safety cap. The game derives its CSS
+    // layout size from outputWidth/outputHeight divided by this value.
+    size_.dpr = float(double(outW) / cssW);
 }
 
 void Engine::setScene(Scene* scene) {

@@ -82,11 +82,25 @@ async function main() {
     }
     return false;
   };
-  const clickSelector = async (sel) => {
-    const rect = await evaluate(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height, display: getComputedStyle(el).display, v: getComputedStyle(el).visibility }; })()`);
-    if (!rect || rect.w === 0 || rect.display === 'none') throw new Error('Not clickable: ' + sel);
-    await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: rect.x, y: rect.y, button: 'left', buttons: 1, clickCount: 1 });
-    await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: rect.x, y: rect.y, button: 'left', buttons: 0, clickCount: 1 });
+  const findHud = async (action, param = -1) => evaluate(
+    `(() => { const b = window.__pookoo.hudButtons().find((x) => x.action === ${JSON.stringify(action)} && (${param} < 0 || x.param === ${param})); return b ? { x: b.x + b.w / 2, y: b.y + b.h / 2, w: b.w, h: b.h } : null; })()`
+  );
+  const waitHud = async (action, param = -1, timeout = 5000) => {
+    const end = Date.now() + timeout;
+    let b = null;
+    while (Date.now() < end) {
+      b = await findHud(action, param);
+      if (b && b.w > 0 && b.h > 0) return b;
+      await sleep(60);
+    }
+    const all = await evaluate('window.__pookoo.hudButtons().map((b) => b.action)');
+    throw new Error('HUD button unavailable: ' + action + ' ' + param + ' (have ' + JSON.stringify(Array.from(new Set(all))) + ')');
+  };
+  const clickHud = async (action, param = -1) => {
+    const b = await waitHud(action, param);
+    await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: b.x, y: b.y, button: 'left', buttons: 1, clickCount: 1 });
+    await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: b.x, y: b.y, button: 'left', buttons: 0, clickCount: 1 });
+    await sleep(140);
   };
   const dragScene = async (x0, y0, x1, y1) => {
     await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: x0, y: y0, button: 'left', buttons: 1, clickCount: 1 });
@@ -121,41 +135,22 @@ async function main() {
   const ready = await waitFor('!!(window.__pookoo && window.__pookoo.ready)', 45000);
   check('page becomes ready', ready);
   if (!ready) {
-    console.error('Boot error:', await evaluate('document.getElementById("errorMessage")?.textContent'));
+    console.error('Boot error:', await evaluate('window.__pookoo && window.__pookoo.error ? String(window.__pookoo.error) : ""'));
   } else {
-    await waitFor('document.getElementById("loader").classList.contains("hidden")', 6000);
     await sleep(700);
-    check('launch button is visible on the pad', await evaluate('getComputedStyle(document.getElementById("launchBtn")).display') !== 'none');
+    const pad = await evaluate('({ ui: window.__pookoo.getUiState(), buttons: window.__pookoo.hudButtons().map((b) => b.action) })');
+    check('launch button is visible on the pad', pad.buttons.includes('launch') && pad.ui.flightMode === false);
 
     // --- Enter launch control -------------------------------------------------
-    await clickSelector('#launchBtn');
-    await waitFor('document.body.classList.contains("flight-mode")', 3000);
-    await sleep(350);
-    check('launch button enters flight mode', await evaluate('document.body.classList.contains("flight-mode")'));
-    check('flight HUD is visible', await evaluate('document.getElementById("flightHud").getAttribute("aria-hidden")') === 'false');
-    const layout = await evaluate(`(() => {
-      const bottom = document.getElementById('flightBottom').getBoundingClientRect();
-      const navball = document.getElementById('navball').getBoundingClientRect();
-      const stack = document.getElementById('flightStageStack').getBoundingClientRect();
-      const panel = document.querySelector('.flight-panel-launch').getBoundingClientRect();
-      return {
-        navCenterX: navball.left + navball.width / 2,
-        viewport: innerWidth,
-        bottomY: bottom.bottom,
-        viewportH: innerHeight,
-        stackLeft: stack.left,
-        panelLeft: panel.left,
-        dv: document.getElementById('flightDeltaVTotal').textContent,
-        g: document.getElementById('flightG').textContent,
-      };
-    })()`);
-    check('navball sits at the bottom centre', Math.abs(layout.navCenterX - layout.viewport / 2) < 8 && layout.bottomY >= layout.viewportH - 40, JSON.stringify(layout));
-    check('staging stack sits on the left', layout.stackLeft <= 48, String(layout.stackLeft));
-    check('flight data panel sits on the right', layout.panelLeft > layout.viewport * 0.5, String(layout.panelLeft));
-    check('staging stack reports ideal delta-v', /m\/s/.test(layout.dv) && layout.dv !== '0 m/s', layout.dv);
-    check('g-force readout is active on the pad', parseFloat(layout.g) >= 0.9, layout.g);
+    await clickHud('launch');
+    check('launch button enters flight mode', await waitFor('window.__pookoo.getUiState().flightMode === true', 3000));
+    await waitFor('window.__pookoo.hudButtons().some((b) => b.action === "stage")', 3000);
+    check('flight HUD exposes the launch controls', !!(await findHud('stage')) && !!(await findHud('abort')));
+    const padState = await evaluate('window.__pookoo.getFlightState()');
+    check('staging stack reports ideal delta-v', padState.deltaVTotal > 0, String(padState.deltaVTotal));
+    check('g-force readout is active on the pad', padState.gForce >= 0.9, String(padState.gForce));
     check('rocket waits for the first stage', await evaluate('window.__pookoo.flight.launched === false && window.__pookoo.flight.armed === true'));
-    check('pre-ignition stage prompt is shown', await evaluate('document.getElementById("flightStageLabel").textContent') === 'STAGE 1 / 3');
+    check('pre-ignition stage prompt is shown', padState.stage.number === 1 && padState.stage.total === 3, JSON.stringify(padState.stage));
     check('launch control does not ignite by itself', await evaluate('window.__pookoo.flight.launched === false'));
 
     // --- Full 360-degree flight camera orbit ----------------------------------
@@ -165,15 +160,16 @@ async function main() {
     })()`);
     const wrapAngle = (v) => Math.atan2(Math.sin(v), Math.cos(v));
     const cameraStart = await cameraAzimuth();
-    await dragScene(1100, 400, 600, 400);
+    await dragScene(800, 400, 300, 400);
     const cameraAfterOne = await cameraAzimuth();
-    await dragScene(1100, 400, 600, 400);
+    await dragScene(800, 400, 300, 400);
     const cameraAfterTwo = await cameraAzimuth();
     const firstOrbit = wrapAngle(cameraAfterOne - cameraStart);
     const secondOrbit = wrapAngle(cameraAfterTwo - cameraAfterOne);
     check('pointer drag orbits the flight camera', Math.abs(firstOrbit) > 0.9, firstOrbit.toFixed(2) + ' rad');
     check('the camera keeps orbiting past the old 66-degree limit', Math.abs(secondOrbit) > 0.8, secondOrbit.toFixed(2) + ' rad');
-    await evaluate('document.getElementById("stage").dispatchEvent(new MouseEvent("dblclick", { bubbles: true }))');
+    await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: 800, y: 400, button: 'left', buttons: 1, clickCount: 2 });
+    await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 800, y: 400, button: 'left', buttons: 0, clickCount: 2 });
     await sleep(200);
 
     // --- Space ignites stage one ---------------------------------------------
@@ -183,8 +179,8 @@ async function main() {
     const lifted = await waitFor('window.__pookoo.flight.altitude > 0.5', 2500);
     check('vehicle leaves the pad', lifted);
     await sleep(700);
-    check('flight HUD reports powered ascent', await evaluate('document.getElementById("flightPhase").textContent') === 'POWERED ASCENT');
-    check('stage card advances to booster separation', await evaluate('document.getElementById("flightStageLabel").textContent') === 'STAGE 2 / 3');
+    check('flight HUD reports powered ascent', await evaluate('window.__pookoo.getFlightState().phase') === 'POWERED ASCENT');
+    check('stage card advances to booster separation', await evaluate('window.__pookoo.getFlightState().stage.number') === 2);
     await shot('01_liftoff');
 
     // --- Attitude: roll/yaw/pitch keys feed the physics ------------------------
@@ -195,7 +191,7 @@ async function main() {
     const q1 = await evaluate('window.__pookoo.flight.q');
     const dot = Math.abs(q0[0] * q1[0] + q0[1] * q1[1] + q0[2] * q1[2] + q0[3] * q1[3]);
     check('D yaws the vehicle', dot < 0.9999, `quat dot ${dot.toFixed(5)}`);
-    check('yaw updates the heading readout', await evaluate('document.getElementById("flightHeading").textContent') !== '—');
+    check('yaw updates the heading readout', await evaluate('window.__pookoo.getFlightState().attitude.headingDeg !== null'));
     await shot('02_attitude');
 
     // --- SAS, throttle and RCS toggles ----------------------------------------
@@ -231,17 +227,14 @@ async function main() {
     await sleep(100);
 
     // --- Staging --------------------------------------------------------------
-    await clickSelector('#stageBtn');
+    await clickHud('stage');
     await sleep(450);
     const afterBoosters = await evaluate(`({ attached: window.__pookoo.flight.parts.boosters.attached, core: window.__pookoo.flight.parts.core.attached, stage: window.__pookoo.flight.stageIndex })`);
     check('stage button jettisons the boosters', afterBoosters.attached === false, JSON.stringify(afterBoosters));
     check('core stays attached after booster separation', afterBoosters.core === true);
-    const boosterStack = await evaluate(`({
-      dv: document.getElementById('stageDvBoosters').textContent,
-      spent: document.getElementById('stagePartBoosters').classList.contains('is-spent')
-    })`);
-    check('staging stack marks jettisoned boosters as spent', boosterStack.spent === true && boosterStack.dv === '0 m/s', JSON.stringify(boosterStack));
-    check('stage card shows core separation', await evaluate('document.getElementById("flightStageLabel").textContent') === 'STAGE 3 / 3');
+    const boosterStack = await evaluate('window.__pookoo.getFlightState().stageDv[0]');
+    check('staging stack marks jettisoned boosters as spent', boosterStack.attached === false && boosterStack.deltaV === 0, JSON.stringify(boosterStack));
+    check('stage card shows core separation', await evaluate('window.__pookoo.getFlightState().stage.number') === 3);
     await shot('03_boosters');
 
     await key(' ', 'Space', 32);
@@ -249,7 +242,7 @@ async function main() {
     const afterCore = await evaluate(`({ core: window.__pookoo.flight.parts.core.attached, upper: window.__pookoo.flight.parts.upper.attached, upperActive: window.__pookoo.flight.parts.upper.active, stage: window.__pookoo.flight.stageIndex })`);
     check('Space separates the core stage', afterCore.core === false, JSON.stringify(afterCore));
     check('upper stage ignites', afterCore.upper === true && afterCore.upperActive === true);
-    check('stage card shows the final stage', await evaluate('document.getElementById("flightStageLabel").textContent') === 'FINAL STAGE');
+    check('stage card shows the final stage', await evaluate('window.__pookoo.getFlightState().stage.nextId === null'));
     await shot('04_upper');
 
     // --- Flight performance and reset -----------------------------------------
@@ -258,11 +251,10 @@ async function main() {
     const fps = await evaluate('window.__pookoo.getInfo().fps');
     check('flight loop remains interactive', fps > 40, `${fps.toFixed(1)} fps`);
     await key('Backspace', 'Backspace', 8);
-    await waitFor('!document.body.classList.contains("flight-mode")', 3000);
+    await waitFor('window.__pookoo.getUiState().flightMode === false', 3000);
     await sleep(500);
     const reset = await evaluate(`({
-      mode: document.body.classList.contains('flight-mode'),
-      hud: document.getElementById('flightHud').getAttribute('aria-hidden'),
+      mode: window.__pookoo.getUiState().flightMode,
       launched: window.__pookoo.flight.launched,
       armed: window.__pookoo.flight.armed,
       stage: window.__pookoo.flight.stageIndex,
@@ -271,15 +263,15 @@ async function main() {
       upper: window.__pookoo.flight.parts.upper.attached,
       rootY: window.__pookoo.flight.root.position[1],
       star: window.__pookoo.scene.sky.starIntensity,
-      launchVisible: getComputedStyle(document.getElementById('launchBtn')).display !== 'none',
-      spaceClass: document.getElementById('flightHud').classList.contains('is-space')
+      launchVisible: window.__pookoo.hudButtons().some((b) => b.action === 'launch'),
+      stageButtonVisible: window.__pookoo.hudButtons().some((b) => b.action === 'stage')
     })`);
     check('Backspace returns to the pad', reset.mode === false && reset.launched === false && reset.armed === false, JSON.stringify(reset));
     check('stages are reattached after reset', reset.boosters && reset.core && reset.upper && reset.stage === 0);
     check('rocket is back on its mount', Math.abs(reset.rootY - 15) < 0.01, String(reset.rootY));
     check('sky is restored after reset', reset.star === 0, String(reset.star));
     check('launch button returns after reset', reset.launchVisible === true);
-    check('flight HUD hides after reset', reset.hud === 'true' && reset.spaceClass === false);
+    check('flight HUD hides after reset', reset.stageButtonVisible === false);
     await shot('05_reset');
 
     // --- Full ascent to 100 km (physics fast-forwarded while still running the
@@ -317,30 +309,20 @@ async function main() {
       };
     })()`);
     check('high altitude hands off to the scaled-space planet', highView.flightPlanet === true && highView.environment === false && highView.planetRoot === true && highView.far > 1000000, JSON.stringify(highView));
-    const spaceHud = await evaluate(`(() => {
-      const hud = document.getElementById('flightHud');
-      return {
-        isSpace: hud.classList.contains('is-space'),
-        launchPanel: getComputedStyle(document.querySelector('.flight-panel-launch')).display,
-        spacePanel: getComputedStyle(document.getElementById('flightSpacePanel')).display,
-        apex: document.getElementById('spaceApex').textContent,
-        stageColumn: getComputedStyle(document.querySelector('.flight-stage')).display,
-      };
-    })()`);
-    check('exo-atmospheric flight uses the ballistic-profile HUD', spaceHud.isSpace === true && spaceHud.launchPanel === 'none' && spaceHud.spacePanel !== 'none' && spaceHud.apex !== '—' && spaceHud.stageColumn === 'none', JSON.stringify(spaceHud));
-    const resultShown = await waitFor('!document.getElementById("flightResult").classList.contains("hidden")', 3000);
+    const resultShown = await waitFor('window.__pookoo.getUiState().resultOpen === true', 3000);
     check('mission result dialog appears', resultShown);
-    check('mission result reports success', await evaluate('document.getElementById("flightResultTitle").textContent') === 'Space reached');
-    check('success holds the flight for review', await evaluate('document.body.classList.contains("is-paused") === true'));
+    check('mission result reports success', await evaluate('window.__pookoo.getUiState().resultSuccess') === true);
+    check('success holds the flight for review', await evaluate('window.__pookoo.getUiState().paused') === true);
+    check('engine result exposes continue and pad keys', await waitFor('window.__pookoo.hudButtons().some((b) => b.action === "continue-flight")', 3000));
     await sleep(900);
     await shot('06_space');
-    await clickSelector('#continueFlightBtn');
+    await clickHud('continue-flight');
     await sleep(500);
-    check('Continue flight dismisses the dialog and resumes time', await evaluate('document.getElementById("flightResult").classList.contains("hidden") && !document.body.classList.contains("is-paused")'));
-    await clickSelector('#flightAbort');
-    await waitFor('!document.body.classList.contains("flight-mode")', 3000);
+    check('Continue flight dismisses the dialog and resumes time', await evaluate('window.__pookoo.getUiState().resultOpen === false && window.__pookoo.getUiState().paused === false'));
+    await clickHud('abort');
+    await waitFor('window.__pookoo.getUiState().flightMode === false', 3000);
     await sleep(400);
-    check('Abort from orbit returns to the pad', await evaluate('!document.body.classList.contains("flight-mode") && window.__pookoo.flight.launched === false'));
+    check('Abort from orbit returns to the pad', await evaluate('window.__pookoo.getUiState().flightMode === false && window.__pookoo.flight.launched === false'));
     const restoredView = await evaluate(`(() => {
       const p = window.__pookoo;
       return {
@@ -352,20 +334,20 @@ async function main() {
     check('return to pad restores the local complex and camera range', restoredView.environment === true && restoredView.planetRoot === false && restoredView.far === 45000, JSON.stringify(restoredView));
 
     // --- Zero-throttle ignition falls back onto the mount and fails ----------
-    await clickSelector('#launchBtn');
-    await waitFor('document.body.classList.contains("flight-mode")', 3000);
+    await clickHud('launch');
+    await waitFor('window.__pookoo.getUiState().flightMode === true', 3000);
     await key('x', 'KeyX', 88);
     await key(' ', 'Space', 32);
     const crashed = await waitFor('window.__pookoo.flight.crashed === true', 5000);
     check('a zero-throttle ignition falls and is lost', crashed);
-    const crashShown = await waitFor('!document.getElementById("flightResult").classList.contains("hidden")', 2500);
+    const crashShown = await waitFor('window.__pookoo.getUiState().resultOpen === true', 2500);
     check('failure result dialog appears', crashShown);
-    check('failure result identifies the lost vehicle', await evaluate('document.getElementById("flightResultTitle").textContent') === 'Vehicle lost');
-    check('failure result has no continue option', await evaluate('document.getElementById("continueFlightBtn").hidden') === true);
-    await clickSelector('#resultPadBtn');
-    await waitFor('!document.body.classList.contains("flight-mode")', 3000);
+    check('failure result identifies the lost vehicle', await evaluate('window.__pookoo.getUiState().resultSuccess') === false);
+    check('failure result has no continue option', await evaluate('window.__pookoo.getUiState().resultOpen && !window.__pookoo.hudButtons().some((b) => b.action === "continue-flight")'));
+    await clickHud('return-to-pad');
+    await waitFor('window.__pookoo.getUiState().flightMode === false', 3000);
     await sleep(300);
-    check('Return to pad recovers the launch complex', await evaluate('!document.body.classList.contains("flight-mode") && window.__pookoo.flight.launched === false'));
+    check('Return to pad recovers the launch complex', await evaluate('window.__pookoo.getUiState().flightMode === false && window.__pookoo.flight.launched === false'));
 
     check('no console errors during flight', pageErrors.length === 0, pageErrors.slice(0, 3).join(' | '));
   }

@@ -156,24 +156,22 @@ async function main() {
         return {
           hook: !!p, ready: !!(p && p.ready), error: p && p.error ? String(p.error) : null,
           hasEngine: !!(p && p.engine),
-          errorScreen: document.getElementById('errorScreen') ? !document.getElementById('errorScreen').classList.contains('hidden') : false,
-          errorText: document.getElementById('errorMessage') ? document.getElementById('errorMessage').textContent : '',
-          loaderHidden: document.getElementById('loader') ? document.getElementById('loader').classList.contains('hidden') : false,
+          ui: p && p.getUiState ? p.getUiState() : null,
         };
       })()`);
     } catch (e) { state = { hook: false, error: String(e) }; }
-    if (state?.error || state?.errorScreen) break;
+    if (state?.error) break;
     if (state?.ready) break;
     await sleep(250);
   }
   console.log('State: ' + JSON.stringify(state));
-  if (!state || (!state.ready && !state.error && !state.errorScreen)) {
+  if (!state || (!state.ready && !state.error)) {
     console.error('Timed out waiting for Pookoo.');
     if (chromeErr) console.error(chromeErr.slice(-3000));
     close(); process.exitCode = 2; return;
   }
-  if (state.error || state.errorScreen) {
-    console.error('PAGE ERROR: ' + (state.error || state.errorText));
+  if (state.error) {
+    console.error('PAGE ERROR: ' + state.error);
     if (out) {
       const shot = await send('Page.captureScreenshot', { format: 'png', fromSurface: true });
       fs.mkdirSync(path.dirname(out), { recursive: true });
@@ -194,9 +192,6 @@ async function main() {
       const r = await evaluate(code);
       console.log('EvalFile: ' + JSON.stringify(r));
     } catch (e) { console.error('EvalFile failed: ' + e.message); }
-  }
-  if (args.hud === '0') {
-    await evaluate(`(() => { const el = document.querySelector('.hud'); if (el) el.style.display='none'; return true; })()`);
   }
   await sleep(wait);
   const info = await evaluate(`(() => { const p = window.__pookoo; return p && p.engine ? p.engine.getInfo() : null; })()`);

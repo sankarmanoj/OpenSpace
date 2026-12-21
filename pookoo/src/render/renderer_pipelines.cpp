@@ -74,6 +74,7 @@ void Renderer::Impl::compileShaders() {
     modules.particles = compileShader(device, "particles", shaders::kParticlesWgsl);
     modules.bloom = compileShader(device, "bloom", shaders::kBloomWgsl);
     modules.composite = compileShader(device, "composite", shaders::kCompositeWgsl);
+    modules.overlay = compileShader(device, "overlay", shaders::kOverlayWgsl);
 }
 
 void Renderer::Impl::createSamplers() {
@@ -183,6 +184,10 @@ void Renderer::Impl::createLayouts() {
     }
     compositeEntries.push_back(uniformEntry(uint32_t(3 + BLOOM_LEVELS), F));
     compositeLayout = makeLayout("pookoo-composite-layout", compositeEntries);
+    uiLayout = makeLayout("pookoo-ui-layout", {
+        textureEntry(0, F, WGPUTextureViewDimension_2D),
+        samplerEntry(1, F, WGPUSamplerBindingType_Filtering),
+    });
 
     mainPipelineLayout = makePipelineLayout("pookoo-main-pipeline-layout", {frameLayout, objectLayout});
     skyPipelineLayout = makePipelineLayout("pookoo-sky-pipeline-layout", {frameLayout});
@@ -192,6 +197,7 @@ void Renderer::Impl::createLayouts() {
     bloomPipelineLayout = makePipelineLayout("", {bloomLayout});
     cloudPipelineLayout = makePipelineLayout("pookoo-cloud-pipeline-layout", {cloudLayout});
     compositePipelineLayout = makePipelineLayout("", {compositeLayout});
+    uiPipelineLayout = makePipelineLayout("pookoo-ui-pipeline-layout", {uiLayout});
 }
 
 // ---------------------------------------------------------------------------
@@ -391,6 +397,24 @@ void Renderer::Impl::createPipelines() {
     finalTarget.writeMask = WGPUColorWriteMask_All;
     pipelines.composite = makePipeline("pookoo-composite", modules.composite, "vs_composite",
         modules.composite, "fs_composite", compositePipelineLayout, nullptr, 0, &finalTarget, 1,
+        WGPUTextureFormat_Undefined, false, WGPUCompareFunction_Always, 1, WGPUCullMode_None);
+
+    // In-engine HUD overlay, blended over the finished composite.
+    WGPUBlendComponent uiColor = WGPU_BLEND_COMPONENT_INIT;
+    uiColor.operation = WGPUBlendOperation_Add;
+    uiColor.srcFactor = WGPUBlendFactor_SrcAlpha;
+    uiColor.dstFactor = WGPUBlendFactor_OneMinusSrcAlpha;
+    WGPUBlendComponent uiAlpha = WGPU_BLEND_COMPONENT_INIT;
+    uiAlpha.operation = WGPUBlendOperation_Add;
+    uiAlpha.srcFactor = WGPUBlendFactor_One;
+    uiAlpha.dstFactor = WGPUBlendFactor_OneMinusSrcAlpha;
+    WGPUBlendState uiBlend = WGPU_BLEND_STATE_INIT;
+    uiBlend.color = uiColor;
+    uiBlend.alpha = uiAlpha;
+    WGPUColorTargetState uiTarget = finalTarget;
+    uiTarget.blend = &uiBlend;
+    pipelines.overlay = makePipeline("pookoo-ui-overlay", modules.overlay, "vs_overlay",
+        modules.overlay, "fs_overlay", uiPipelineLayout, nullptr, 0, &uiTarget, 1,
         WGPUTextureFormat_Undefined, false, WGPUCompareFunction_Always, 1, WGPUCullMode_None);
 
     // Soft particles.

@@ -1,9 +1,11 @@
 # Long Ascent — game
 
 The Long Ascent game code, built on the [Pookoo engine](../pookoo/). All game
-logic, scenes, objects, flight simulation, HUD updates and page input are C++20
-compiled to WebAssembly; the browser loads only Emscripten's generated loader
-and the WASM module. No game JavaScript is loaded at runtime.
+logic, scenes, objects, flight simulation, camera/input handling and the
+visible HUD are C++20 compiled to WebAssembly. The page contains only a
+WebGPU canvas, font declarations, credited Earth-map preloads and the generated
+Emscripten loader; no game JavaScript is loaded at runtime and there is no DOM
+HUD, HTML button or CSS UI skin.
 
 ## Layout
 
@@ -20,7 +22,7 @@ game/
     scenes/meridian/      MeridianScene, materials, textures and scene effects
     scenes/orbit/         OrbitScene, OrbitPodController, orbit display state
     flight/               RocketFlight, flight events/HUD data, navball
-    ui/                   application shell and page hook
+    ui/                   HUD API, application shell, input and debug hook
   src/                    C++ implementations mirroring the include tree
   build.sh                builds the engine if needed, then links the game
 ```
@@ -68,7 +70,9 @@ Output: `web/wasm/long-ascent.js` + `web/wasm/long-ascent.wasm`. The game build
 finds every `.cpp` under `game/src` automatically, compiles the game, and links
 `pookoo/build/libpookoo.a`. The page in `web/index.html` loads the generated
 module at the end of the body and versions the loader/WASM URLs per page load,
-so a plain reload picks up a fresh build instead of cached bytes.
+so a plain reload picks up a fresh build instead of cached bytes. The page waits
+for the HUD fonts before injecting the module and preloads the three Earth maps
+for the orbit scene.
 
 ## Tests
 
@@ -76,13 +80,15 @@ From the repository root, with a server on port 8080:
 
 ```bash
 ./serve.sh 8080 &
-node tools/long_ascent_e2e.mjs http://127.0.0.1:8080/   # Meridian explore UI
+node tools/hud_e2e.mjs http://127.0.0.1:8080/           # engine HUD actions and hit regions
+node tools/long_ascent_e2e.mjs http://127.0.0.1:8080/   # camera, pause, hide, quality, input
 node tools/orbit_e2e.mjs http://127.0.0.1:8080/         # orbit, map, control, deep link
-node tools/launch_e2e.mjs http://127.0.0.1:8080/        # launch, flight, staging
+node tools/launch_e2e.mjs http://127.0.0.1:8080/        # launch, flight, staging, result
 node tools/geometry_audit.mjs                           # native geometry audit
 ```
 
 The window hook exposes a facade over live C++ state (engine telemetry, camera,
 scene time/sky/camera/userData mirrors, flight state, orbit state including the
-`mapView` flag, and `setPreset`/`setScene`/`setQuality`/`startFlight` helpers) so
-the tests can drive the game without any JavaScript game code.
+`mapView` flag, `getUiState()`, the painted `hudButtons()` hit regions, and
+`setPreset`/`setScene`/`setQuality`/`startFlight`/`startOrbit` helpers) so the
+tests can drive the game without any JavaScript game code.

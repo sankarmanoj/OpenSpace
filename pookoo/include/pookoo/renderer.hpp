@@ -37,6 +37,16 @@ public:
 
     void render(Scene* scene);
 
+    /**
+     * Uploads a display-referred RGBA8 HUD image for the final overlay pass.
+     * The texture is independent of the render resolution and is sampled
+     * across the swap chain with straight-alpha blending over the finished
+     * composite. A null pointer or zero width/height clears it.
+     */
+    void setUiImage(const uint8_t* rgba, int width, int height);
+    void setUiVisible(bool visible);
+    bool uiVisible() const;
+
     void setShadowMapSize(uint32_t size);
 
     bool ready() const;

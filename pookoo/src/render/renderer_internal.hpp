@@ -108,6 +108,7 @@ struct Renderer::Impl {
         WGPUShaderModule particles = nullptr;
         WGPUShaderModule bloom = nullptr;
         WGPUShaderModule composite = nullptr;
+        WGPUShaderModule overlay = nullptr;
     } modules;
 
     WGPUBindGroupLayout frameLayout = nullptr;
@@ -118,6 +119,7 @@ struct Renderer::Impl {
     WGPUBindGroupLayout bloomLayout = nullptr;
     WGPUBindGroupLayout cloudLayout = nullptr;
     WGPUBindGroupLayout compositeLayout = nullptr;
+    WGPUBindGroupLayout uiLayout = nullptr;
 
     WGPUPipelineLayout mainPipelineLayout = nullptr;
     WGPUPipelineLayout skyPipelineLayout = nullptr;
@@ -127,6 +129,7 @@ struct Renderer::Impl {
     WGPUPipelineLayout bloomPipelineLayout = nullptr;
     WGPUPipelineLayout cloudPipelineLayout = nullptr;
     WGPUPipelineLayout compositePipelineLayout = nullptr;
+    WGPUPipelineLayout uiPipelineLayout = nullptr;
 
     struct Pipelines {
         WGPURenderPipeline pbr = nullptr;
@@ -150,6 +153,7 @@ struct Renderer::Impl {
         WGPURenderPipeline bloomDownsample = nullptr;
         WGPURenderPipeline composite = nullptr;
         WGPURenderPipeline particle = nullptr;
+        WGPURenderPipeline overlay = nullptr;
     } pipelines;
 
     WGPUBuffer frameUBO = nullptr;
@@ -169,6 +173,14 @@ struct Renderer::Impl {
     WGPUTextureView terrainMapView = nullptr;
     WGPUTexture cloudNoise = nullptr;
     WGPUTextureView cloudNoiseView = nullptr;
+
+    // In-engine HUD overlay (RGBA8 display-referred image, straight alpha).
+    WGPUTexture uiTexture = nullptr;
+    WGPUTextureView uiTextureView = nullptr;
+    WGPUBindGroup uiBindGroup = nullptr;
+    int uiWidth = 0;
+    int uiHeight = 0;
+    bool uiVisible = false;
 
     std::unordered_map<TextureAsset*, WGPUTextureView> textureCache;
 

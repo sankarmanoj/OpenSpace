@@ -83,11 +83,25 @@ async function main() {
     }
     return false;
   };
-  const clickSelector = async (sel) => {
-    const rect = await evaluate(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height, display: getComputedStyle(el).display }; })()`);
-    if (!rect || rect.w === 0 || rect.display === 'none') throw new Error('Not clickable: ' + sel);
-    await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: rect.x, y: rect.y, button: 'left', buttons: 1, clickCount: 1 });
-    await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: rect.x, y: rect.y, button: 'left', buttons: 0, clickCount: 1 });
+  const findHud = async (action, param = -1) => evaluate(
+    `(() => { const b = window.__pookoo.hudButtons().find((x) => x.action === ${JSON.stringify(action)} && (${param} < 0 || x.param === ${param})); return b ? { x: b.x + b.w / 2, y: b.y + b.h / 2, w: b.w, h: b.h } : null; })()`
+  );
+  const waitHud = async (action, param = -1, timeout = 5000) => {
+    const end = Date.now() + timeout;
+    let b = null;
+    while (Date.now() < end) {
+      b = await findHud(action, param);
+      if (b && b.w > 0 && b.h > 0) return b;
+      await sleep(60);
+    }
+    const all = await evaluate('window.__pookoo.hudButtons().map((b) => b.action)');
+    throw new Error('HUD button unavailable: ' + action + ' ' + param + ' (have ' + JSON.stringify(Array.from(new Set(all))) + ')');
+  };
+  const clickHud = async (action, param = -1) => {
+    const b = await waitHud(action, param);
+    await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: b.x, y: b.y, button: 'left', buttons: 1, clickCount: 1 });
+    await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: b.x, y: b.y, button: 'left', buttons: 0, clickCount: 1 });
+    await sleep(140);
   };
   const key = async (keyName, code, vk) => {
     await send('Input.dispatchKeyEvent', { type: 'keyDown', key: keyName, code, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk });
@@ -101,30 +115,26 @@ async function main() {
     await evaluate(`window.dispatchEvent(new KeyboardEvent('keyup', { key: ${JSON.stringify(keyName)}, code: ${JSON.stringify(code)}, bubbles: true, cancelable: true }))`);
   };
   const sceneState = () => evaluate(`(() => {
-    const p = window.__pookoo; const title = document.getElementById('sceneTitle');
-    const activeScene = document.querySelector('.scene-option.is-on');
-    const orbitTabs = document.getElementById('orbitTabs');
-    const cameraTabs = document.getElementById('cameraTabs');
+    const p = window.__pookoo;
+    const ui = p.getUiState();
+    const cam = p.getCamera();
+    const buttons = p.hudButtons();
+    const preset = p.presets.find((x) => x.id === cam.preset);
+    const counts = {};
+    for (const b of buttons) counts[b.action] = (counts[b.action] || 0) + 1;
     return {
       scene: p.getInfo().scene,
-      preset: p.getCamera().preset,
-      camera: p.getCamera(),
-      activeScene: activeScene ? activeScene.dataset.scene : null,
-      title: title ? title.textContent : null,
-      brand: document.getElementById('brandSub').textContent,
+      preset: cam.preset,
+      camera: cam,
+      title: preset ? preset.title : null,
       documentTitle: document.title,
-      pageTitle: document.title,
-      launchVisible: getComputedStyle(document.getElementById('launchBtn')).display !== 'none',
-      pilotVisible: getComputedStyle(document.getElementById('orbitBtn')).display !== 'none',
-      orbitTabsVisible: getComputedStyle(orbitTabs).display !== 'none',
-      cameraTabsVisible: getComputedStyle(cameraTabs).display !== 'none',
-      orbitTabs: [...orbitTabs.querySelectorAll('.orbit-tab')].filter((b) => getComputedStyle(b).display !== 'none').map((b) => b.dataset.preset),
-      activeOrbitTab: document.querySelector('.orbit-tab.active')?.dataset.preset || null,
-      activeCamTab: document.querySelector('.cam-tab.active')?.dataset.preset || null,
+      buttons,
+      counts,
       presets: p.presets.map((x) => x.id),
-      hudHidden: document.body.classList.contains('hud-hidden'),
-      paused: document.body.classList.contains('is-paused'),
-      sceneClass: document.body.classList.contains('scene-orbit'),
+      hudHidden: ui.hudHidden,
+      paused: ui.paused,
+      ui,
+      activeOrbitTab: cam.preset,
     };
   })()`);
 
@@ -137,42 +147,40 @@ async function main() {
   let ready = await waitFor('!!(window.__pookoo && window.__pookoo.ready)', 45000);
   check('Meridian boots', ready);
   if (!ready) {
-    console.error('Boot error:', await evaluate('document.getElementById("errorMessage")?.textContent'));
+    console.error('Boot error:', await evaluate('window.__pookoo && window.__pookoo.error ? String(window.__pookoo.error) : ""'));
   } else {
-    await waitFor('document.getElementById("loader").classList.contains("hidden")', 6000);
+    await sleep(700);
     const meridian = await sceneState();
-    check('starts in the Meridian scene', meridian.scene === 'meridian' && meridian.activeScene === 'meridian', meridian.scene);
-    check('Meridian camera tabs are shown', meridian.cameraTabsVisible && !meridian.orbitTabsVisible);
-    check('Meridian launch entry is available', meridian.launchVisible);
+    check('starts in the Meridian scene', meridian.scene === 'meridian', meridian.scene);
+    check('Meridian camera tabs are drawn', meridian.counts['camera-preset'] === 5, JSON.stringify(meridian.counts));
+    check('Meridian launch entry is available', (meridian.counts.launch || 0) === 1 && (meridian.counts['orbit-pilot'] || 0) === 0);
 
     // --- Real click on the scene switch ------------------------------------
-    await clickSelector('#sceneSwitch [data-scene="orbit"]');
+    await clickHud('scene-orbit');
     await waitFor('window.__pookoo.getInfo().scene === "orbit"', 12000);
     await sleep(900);
     const orbit = await sceneState();
     check('Orbit switch enters the orbit scene', orbit.scene === 'orbit', orbit.scene);
-    check('orbit scene is selected in the top bar', orbit.activeScene === 'orbit');
+    check('orbit scene is selected in the UI state', orbit.ui.scene === 'orbit');
     check('orbit hero camera is active', orbit.preset === 'orbit', orbit.preset);
     check('scene card follows the orbit preset', orbit.title === 'Rocket Pod in Orbit', orbit.title);
-    check('brand and document title follow the scene', orbit.brand === 'Rocket Pod · Earth Orbit' && /Rocket Pod in Orbit/.test(orbit.documentTitle), orbit.documentTitle);
-    check('Meridian launch entry retires in orbit', !orbit.launchVisible);
-    check('orbit exposes the Pilot RP-01 entry', orbit.pilotVisible);
-    check('orbit camera tabs replace Meridian tabs', orbit.orbitTabsVisible && !orbit.cameraTabsVisible);
-    check('six orbit presets exist in order', orbit.orbitTabs.join(',') === 'orbit,limb,pod,planet,terminator,map', orbit.orbitTabs.join(','));
+    check('document title follows the scene', /Rocket Pod in Orbit/.test(orbit.documentTitle), orbit.documentTitle);
+    check('Meridian launch entry retires in orbit', (orbit.counts.launch || 0) === 0);
+    check('orbit exposes the Pilot RP-01 entry', orbit.counts['orbit-pilot'] === 1);
+    check('orbit camera dock replaces Meridian tabs', orbit.counts['camera-preset'] === 6, JSON.stringify(orbit.counts));
+    check('six orbit presets exist in order', orbit.presets.join(',') === 'orbit,limb,pod,planet,terminator,map', orbit.presets.join(','));
     check('orbit hook presets mirror the scene', orbit.presets.join(',') === 'orbit,limb,pod,planet,terminator,map', orbit.presets.join(','));
-    check('orbit body class is applied', orbit.sceneClass);
     check('orbit hero camera sits above Earth', Math.abs(orbit.camera.position[1] - 40008.65) < 2.0, orbit.camera.position.map((v) => +v.toFixed(1)).join(','));
     check('renderer reports no console errors after switching', pageErrors.length === 0, pageErrors.slice(0, 2).join(' | '));
 
     // --- Orbit camera presets via real click and keyboard -------------------
-    await clickSelector('#orbitTabs [data-preset="limb"]');
+    await clickHud('camera-preset', 1);
     await waitFor('window.__pookoo.getCamera().preset === "limb"', 6000);
     await sleep(1900);
     const limb = await sceneState();
     check('Limb tab moves the orbit camera', limb.preset === 'limb' && Math.abs(limb.camera.position[0] - 9) < 2 && Math.abs(limb.camera.position[2] - 9.5) < 2, limb.camera.position.map((v) => +v.toFixed(1)).join(','));
     check('orbit scene card follows the Limb preset', limb.title === 'The Blue Limb', limb.title);
     check('active orbit tab updates', limb.activeOrbitTab === 'limb');
-    check('orbit tab blur leaves the keyboard shortcuts active', await evaluate('document.activeElement === document.body || document.activeElement === null'));
 
     // Use a synthetic DOM key event here: headless Chrome can suspend rAF in
     // this environment after a raw CDP key event, which would freeze the
@@ -217,50 +225,43 @@ async function main() {
     check('double-click recentres the orbit camera on the pod framing', reset.preset === 'pod' && recentred < 0.2, recentred.toFixed(3) + ' m from the Pod preset');
 
     // --- Manual orbit control ----------------------------------------------
-    await clickSelector('#orbitBtn');
-    const entered = await waitFor('!!(window.__pookoo.orbit && window.__pookoo.orbit.active) && document.body.classList.contains("orbit-control-mode")', 6000);
+    await clickHud('orbit-pilot');
+    const entered = await waitFor('!!(window.__pookoo.orbit && window.__pookoo.orbit.active) && window.__pookoo.getUiState().orbitControlMode', 6000);
     check('Pilot RP-01 enters manual orbit control', entered);
     await sleep(800);
     const control = await evaluate(`(() => {
       const p = window.__pookoo;
-      const hud = document.getElementById('orbitHud');
-      const hs = getComputedStyle(hud);
+      const ui = p.getUiState();
       const cam = p.getCamera();
+      const buttons = p.hudButtons();
+      const counts = {};
+      for (const b of buttons) counts[b.action] = (counts[b.action] || 0) + 1;
       return {
-        hudVisible: hs.visibility === 'visible' && parseFloat(hs.opacity) > 0.9,
-        hudAria: hud.getAttribute('aria-hidden'),
-        sceneCard: getComputedStyle(document.getElementById('sceneCard')).display,
-        dock: getComputedStyle(document.querySelector('.dock')).display,
-        sceneSwitch: getComputedStyle(document.getElementById('sceneSwitch')).display,
-        brand: getComputedStyle(document.querySelector('.brand')).display,
+        ui,
+        counts,
         cameraDistance: Math.hypot(cam.position[0] - cam.target[0], cam.position[1] - cam.target[1], cam.position[2] - cam.target[2]),
-        status: document.getElementById('statusText').textContent,
         state: JSON.parse(JSON.stringify(p.orbit)),
       };
     })()`);
-    check('orbit HUD replaces the scene card, dock and scene switch', control.hudVisible && control.hudAria === 'false' && control.sceneCard === 'none' && control.dock === 'none' && control.sceneSwitch === 'none');
-    check('orbit control hides the top-bar brand', control.brand === 'none');
+    check('orbit HUD replaces the scene controls with flight instruments', control.ui.orbitControlMode && (control.counts['camera-preset'] || 0) === 0 && (control.counts.launch || 0) === 0 && control.counts['orbit-burn'] === 1 && control.counts['orbit-exit'] === 1, JSON.stringify(control.counts));
     check('orbit control starts in a full-fuel 40 km prograde hold', control.state.active && Math.abs(control.state.altitude - 40000) < 40 && control.state.sasOn && control.state.sasMode === 1 && !control.state.engineOn && control.state.throttle === 1 && control.state.propellant > 429.9 && control.state.timeWarp === 1, 'alt ' + control.state.altitude.toFixed(0) + ' m');
     check('control camera pulls back to keep both solar wings clear', control.cameraDistance > 25.0, control.cameraDistance.toFixed(2) + ' m');
-    check('status pill reports piloting', control.status === 'Piloting', control.status);
 
     const aligned = await waitFor('window.__pookoo.orbit.nose[0] > 0.995', 6000);
     const alignState = await evaluate('window.__pookoo.orbit');
     check('SAS aligns RP-01 with prograde', aligned, 'nose.x ' + alignState.nose[0].toFixed(3));
 
     const preBurn = await evaluate('window.__pookoo.orbit');
-    await clickSelector('#orbitBurnBtn');
+    await clickHud('orbit-burn');
     await sleep(1300);
     const burning = await evaluate('window.__pookoo.orbit');
-    const burnHud = await evaluate(`({ action: document.getElementById('orbitEngineAction').textContent, phase: document.getElementById('orbitPhase').textContent, label: document.getElementById('orbitBurnLabel').textContent })`);
     check('main-engine HUD button ignites RP-01', burning.engineOn && burning.engineThrust > 0.5, 'thrust ' + burning.engineThrust.toFixed(2) + ' m/s2');
     check('the burn raises apoapsis and spends propellant', burning.apoapsis > preBurn.apoapsis + 200 && burning.propellant < preBurn.propellant - 1, 'apo ' + preBurn.apoapsis.toFixed(0) + ' -> ' + burning.apoapsis.toFixed(0) + ' m');
-    check('orbit HUD shows the burn state', burnHud.action === 'ENGINE BURN' && burnHud.phase === 'BURN' && burnHud.label === 'CUT', burnHud.action + ' / ' + burnHud.phase);
     await domKey('.', 'Period');
     await sleep(200);
     check('time warp refuses to start while the engine burns', await evaluate('window.__pookoo.orbit.timeWarp === 1'));
 
-    await clickSelector('#orbitBurnBtn');
+    await clickHud('orbit-burn');
     await sleep(450);
     const cutA = await evaluate('window.__pookoo.orbit');
     await sleep(450);
@@ -318,54 +319,43 @@ async function main() {
     check('Backspace resets to a circular 40 km orbit with full propellant', Math.abs(resetOrbit.altitude - 40000) < 30 && resetOrbit.propellant > 429.9 && resetOrbit.timeWarp === 1 && !resetOrbit.engineOn && resetOrbit.sasOn && resetOrbit.sasMode === 1, 'alt ' + resetOrbit.altitude.toFixed(0) + ' m');
 
     // --- Full-orbit map from the pilot view --------------------------------
-    await clickSelector('#orbitMapBtn');
+    await clickHud('orbit-map');
     const mapEntered = await waitFor('window.__pookoo.orbit.mapView === true', 4000);
     await sleep(500);
     const pilotMap = await evaluate(`(() => {
       const p = window.__pookoo;
       const cam = p.getCamera();
-      const b = document.getElementById('orbitMapBtn');
       return {
-        buttonOn: b.classList.contains('is-on'),
-        pressed: b.getAttribute('aria-pressed'),
+        mapMode: p.getUiState().orbitMapMode,
         target: cam.target,
         dist: Math.hypot(cam.position[0] - cam.target[0], cam.position[1] - cam.target[1], cam.position[2] - cam.target[2]),
         active: p.orbit.active,
+        mapButton: p.hudButtons().some((b) => b.action === 'orbit-map'),
       };
     })()`);
-    check('Orbit map button opens the full-orbit map while piloting', mapEntered && pilotMap.buttonOn && pilotMap.pressed === 'true' && pilotMap.active, 'map=' + mapEntered + ' pressed=' + pilotMap.pressed);
+    check('Orbit map button opens the full-orbit map while piloting', mapEntered && pilotMap.mapMode && pilotMap.mapButton && pilotMap.active, 'map=' + mapEntered);
     check('pilot map view frames the whole orbit around Earth', Math.abs(pilotMap.target[1] + 600000) < 10 && pilotMap.dist > 1500000, 'targetY ' + pilotMap.target[1].toFixed(0) + ', dist ' + pilotMap.dist.toFixed(0));
-    await clickSelector('#orbitMapBtn');
+    await clickHud('orbit-map');
     const mapClosed = await waitFor('window.__pookoo.orbit.mapView === false', 4000);
     await sleep(450);
     const pilotAfterMap = await evaluate('({active: window.__pookoo.orbit.active, targetY: window.__pookoo.getCamera().target[1]})');
     check('Orbit map button restores the pilot camera', mapClosed && pilotAfterMap.active && Math.abs(pilotAfterMap.targetY - 40000) < 120, 'targetY ' + pilotAfterMap.targetY.toFixed(0));
 
-    await clickSelector('#orbitExitBtn');
-    const exited = await waitFor('!window.__pookoo.orbit.active && !document.body.classList.contains("orbit-control-mode")', 5000);
+    await clickHud('orbit-exit');
+    const exited = await waitFor('!window.__pookoo.orbit.active && !window.__pookoo.getUiState().orbitControlMode', 5000);
     check('Exit orbit control returns to the camera view', exited);
     await sleep(800);
     const afterControl = await evaluate(`(() => {
       const p = window.__pookoo;
       const cam = p.getCamera();
-      const hud = document.getElementById('orbitHud');
-      const orbitTabs = document.getElementById('orbitTabs');
-      return {
-        hudHidden: getComputedStyle(hud).visibility === 'hidden' && hud.getAttribute('aria-hidden') === 'true',
-        sceneCard: getComputedStyle(document.getElementById('sceneCard')).display,
-        dock: getComputedStyle(document.querySelector('.dock')).display,
-        sceneSwitch: getComputedStyle(document.getElementById('sceneSwitch')).display,
-        orbitTabsVisible: getComputedStyle(orbitTabs).display !== 'none',
-        pilotVisible: getComputedStyle(document.getElementById('orbitBtn')).display !== 'none',
-        status: document.getElementById('statusText').textContent,
-        title: document.getElementById('sceneTitle').textContent,
-        preset: cam.preset,
-        camera: cam,
-      };
+      const ui = p.getUiState();
+      const buttons = p.hudButtons();
+      const counts = {};
+      for (const b of buttons) counts[b.action] = (counts[b.action] || 0) + 1;
+      const preset = p.presets.find((x) => x.id === cam.preset);
+      return { ui, counts, preset: cam.preset, title: preset ? preset.title : null, camera: cam };
     })()`);
-    check('orbit HUD retires and the scene card, dock and scene switch return', afterControl.hudHidden && afterControl.sceneCard !== 'none' && afterControl.dock !== 'none' && afterControl.sceneSwitch !== 'none');
-    check('orbit camera tabs and the Pilot entry return', afterControl.orbitTabsVisible && afterControl.pilotVisible);
-    check('status pill returns to live', afterControl.status === 'Live', afterControl.status);
+    check('orbit HUD retires and the explore controls return', afterControl.ui.orbitControlMode === false && afterControl.counts['camera-preset'] === 6 && afterControl.counts['scene-orbit'] === 1, JSON.stringify(afterControl.counts));
     check('camera returns to the Pod framing after control', afterControl.preset === 'pod' && afterControl.title === 'Rocket Pod RP-01', afterControl.preset + ' / ' + afterControl.title);
     const podAgain = await evaluate('window.__pookoo.presets.find((p) => p.id === "pod").position');
     const restored = Math.hypot(afterControl.camera.position[0] - podAgain[0], afterControl.camera.position[1] - podAgain[1], afterControl.camera.position[2] - podAgain[2]);
@@ -373,32 +363,32 @@ async function main() {
     check('renderer reports no console errors after orbit control', pageErrors.length === 0, pageErrors.slice(0, 2).join(' | '));
 
     // --- Full-orbit map from the orbit camera tabs ---------------------------
-    await clickSelector('#orbitTabs [data-preset="map"]');
+    await clickHud('camera-preset', 5);
     await waitFor('window.__pookoo.getCamera().preset === "map"', 6000);
     await sleep(1900);
     const mapView = await evaluate(`(() => {
       const p = window.__pookoo;
       const cam = p.getCamera();
+      const preset = p.presets.find((x) => x.id === cam.preset);
       return {
         preset: cam.preset,
-        title: document.getElementById('sceneTitle').textContent,
+        title: preset ? preset.title : null,
         target: cam.target,
         dist: Math.hypot(cam.position[0] - cam.target[0], cam.position[1] - cam.target[1], cam.position[2] - cam.target[2]),
         hookMap: p.orbit.mapView,
-        activeTab: document.querySelector('.orbit-tab.active')?.dataset.preset || null,
       };
     })()`);
     check('Map camera frames the complete orbit', mapView.preset === 'map' && mapView.title === 'The Complete Orbit' && Math.abs(mapView.target[1] + 600000) < 10 && mapView.dist > 1500000, mapView.preset + ' / targetY ' + mapView.target[1].toFixed(0) + ' / dist ' + mapView.dist.toFixed(0));
-    check('map camera tab and hook expose the orbit-map state', mapView.hookMap && mapView.activeTab === 'map', 'map=' + mapView.hookMap + ' tab=' + mapView.activeTab);
+    check('map camera state is exposed in UI state', await evaluate('window.__pookoo.getUiState().preset') === 'map' && mapView.hookMap, 'map=' + mapView.hookMap);
 
     // --- Back to Meridian ---------------------------------------------------
-    await clickSelector('#sceneSwitch [data-scene="meridian"]');
+    await clickHud('scene-meridian');
     await waitFor('window.__pookoo.getInfo().scene === "meridian"', 12000);
     await sleep(1200);
     const back = await sceneState();
-    check('scene switch returns to Meridian', back.scene === 'meridian' && back.activeScene === 'meridian', back.scene);
+    check('scene switch returns to Meridian', back.scene === 'meridian' && back.ui.scene === 'meridian', back.scene);
     check('Meridian hero camera is restored', back.preset === 'hero' && back.title === 'Long Ascent 07', back.preset + ' / ' + back.title);
-    check('Meridian launch entry and camera tabs return', back.launchVisible && back.cameraTabsVisible && !back.orbitTabsVisible);
+    check('Meridian launch entry and camera tabs return', (back.counts.launch || 0) === 1 && back.counts['camera-preset'] === 5 && (back.counts['orbit-pilot'] || 0) === 0, JSON.stringify(back.counts));
     check('Meridian hook presets are restored', back.presets.join(',') === 'hero,launch,tower,complex,coast', back.presets.join(','));
     check('Meridian planet proxy is hidden at the pad', await evaluate('window.__pookoo.scene.userData.planet.root.visible === false'));
 
@@ -409,14 +399,13 @@ async function main() {
     ready = await waitFor('!!(window.__pookoo && window.__pookoo.ready)', 45000);
     check('orbit deep link boots directly', ready);
     if (ready) {
-      await waitFor('document.getElementById("loader").classList.contains("hidden")', 6000);
       await sleep(600);
       const deep = await sceneState();
-      check('deep link opens the orbit scene', deep.scene === 'orbit' && deep.activeScene === 'orbit', deep.scene);
+      check('deep link opens the orbit scene', deep.scene === 'orbit' && deep.ui.scene === 'orbit', deep.scene);
       check('deep link selects the Limb preset', deep.preset === 'limb' && deep.title === 'The Blue Limb', deep.preset + ' / ' + deep.title);
-      check('deep link starts with the interface hidden', deep.hudHidden);
-      check('deep link starts with time held', deep.paused);
-      check('deep link still exposes the orbit camera tabs', deep.orbitTabsVisible && deep.activeOrbitTab === 'limb');
+      check('deep link starts with the interface hidden', deep.ui.hudHidden === true);
+      check('deep link starts with time held', deep.ui.paused === true);
+      check('deep link still carries the orbit camera presets', deep.presets.join(',') === 'orbit,limb,pod,planet,terminator,map' && deep.preset === 'limb', deep.presets.join(','));
     }
     check('page stays free of console errors', pageErrors.length === 0, pageErrors.slice(0, 3).join(' | '));
   }

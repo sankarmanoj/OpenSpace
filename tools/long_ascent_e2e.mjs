@@ -84,11 +84,25 @@ async function main() {
     }
     return false;
   };
-  const clickSelector = async (sel) => {
-    const rect = await evaluate(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height, display: getComputedStyle(el).display, v: getComputedStyle(el).visibility }; })()`);
-    if (!rect || rect.w === 0 || rect.display === 'none') throw new Error('Not clickable: ' + sel);
-    await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: rect.x, y: rect.y, button: 'left', buttons: 1, clickCount: 1 });
-    await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: rect.x, y: rect.y, button: 'left', buttons: 0, clickCount: 1 });
+  const findHud = async (action, param = -1) => evaluate(
+    `(() => { const b = window.__pookoo.hudButtons().find((x) => x.action === ${JSON.stringify(action)} && (${param} < 0 || x.param === ${param})); return b ? { x: b.x + b.w / 2, y: b.y + b.h / 2, w: b.w, h: b.h } : null; })()`
+  );
+  const waitHud = async (action, param = -1, timeout = 5000) => {
+    const end = Date.now() + timeout;
+    let b = null;
+    while (Date.now() < end) {
+      b = await findHud(action, param);
+      if (b && b.w > 0 && b.h > 0) return b;
+      await sleep(50);
+    }
+    const all = await evaluate('window.__pookoo.hudButtons().map((b) => b.action)');
+    throw new Error('HUD button not available: ' + action + ' ' + param + ' (have ' + JSON.stringify(Array.from(new Set(all))) + ', state ' + JSON.stringify(await evaluate('window.__pookoo.getUiState()')) + ')');
+  };
+  const clickHud = async (action, param = -1) => {
+    const b = await waitHud(action, param);
+    await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: b.x, y: b.y, button: 'left', buttons: 1, clickCount: 1 });
+    await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: b.x, y: b.y, button: 'left', buttons: 0, clickCount: 1 });
+    await sleep(120);
   };
   const key = async (keyName, code, vk) => {
     await send('Input.dispatchKeyEvent', { type: 'keyDown', key: keyName, code, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk });
@@ -111,34 +125,32 @@ async function main() {
   const ready = await waitFor('!!(window.__pookoo && window.__pookoo.ready)', 45000);
   check('page becomes ready', ready);
   if (!ready) {
-    console.error('Boot error:', await evaluate('document.getElementById("errorMessage")?.textContent'));
+    console.error('Boot error:', await evaluate('window.__pookoo && window.__pookoo.error ? String(window.__pookoo.error) : ""'));
   } else {
-    await waitFor('document.getElementById("loader").classList.contains("hidden")', 6000);
     await sleep(700);
-    const init = await evaluate(`({ info: window.__pookoo.getInfo(), auto: document.getElementById('autoBtn').getAttribute('aria-pressed'), tabs: [...document.querySelectorAll('.cam-tab')].map(b => b.dataset.preset), loaderHidden: document.getElementById('loader').classList.contains('hidden'), hud: !document.body.classList.contains('hud-hidden') })`);
+    const init = await evaluate(`({ info: window.__pookoo.getInfo(), ui: window.__pookoo.getUiState(), tabs: window.__pookoo.presets.map((p) => p.id), buttons: window.__pookoo.hudButtons() })`);
     check('five camera presets exist', init.tabs.join(',') === 'hero,launch,tower,complex,coast', init.tabs.join(', '));
     check('initial preset is hero', await evaluate('window.__pookoo.getCamera().preset') === 'hero');
-    check('loader dismissed', init.loaderHidden);
-    check('HUD visible', init.hud);
-    check('auto drift is on by default', init.auto === 'true');
+    check('HUD is visible and interactive', init.buttons.some((b) => b.action === 'launch') && init.ui.hudHidden === false);
+    check('auto drift is on by default', init.ui.autoCamera === true);
     check('renderer reports no console errors', pageErrors.length === 0, pageErrors.slice(0, 2).join(' | '));
     await fpsNow('initial');
     await shot('01_hero');
 
     // --- Camera preset via real click + transition --------------------------
-    await clickSelector('[data-preset="launch"]');
+    await clickHud('camera-preset', 1);
     await sleep(2600);
     const camLaunch = await evaluate('window.__pookoo.getCamera()');
     check('Launch preset button moves the camera', camLaunch.preset === 'launch' && Math.abs(camLaunch.position[0] + 46) < 3, JSON.stringify(camLaunch.position.map((v) => +v.toFixed(1))));
-    check('scene card follows preset', await evaluate('document.getElementById("sceneTitle").textContent') === 'Nine Engines');
-    check('active camera tab updates', await evaluate('document.querySelector(".cam-tab.active")?.dataset.preset') === 'launch');
+    check('preset copy is available to the scene card', await evaluate('window.__pookoo.presets.find((p) => p.id === "launch").title') === 'Nine Engines');
+    check('active camera update is reflected in UI state', await evaluate('window.__pookoo.getUiState().preset') === 'launch');
     await fpsNow('after launch preset');
     await shot('02_launch');
 
     // --- Auto drift toggle --------------------------------------------------
-    await clickSelector('#autoBtn');
+    await clickHud('auto');
     await sleep(700);
-    check('auto drift chip toggles off', await evaluate('document.getElementById("autoValue").textContent') === 'Off' && await evaluate('document.getElementById("autoBtn").getAttribute("aria-pressed")') === 'false');
+    check('auto drift chip toggles off', await evaluate('window.__pookoo.getUiState().autoCamera') === false);
     const beforeIdle = await evaluate('window.__pookoo.getCamera().position');
     await sleep(1000);
     const afterIdle = await evaluate('window.__pookoo.getCamera().position');
@@ -169,21 +181,21 @@ async function main() {
     await fpsNow('after drag+wheel');
 
     // --- Reset view ---------------------------------------------------------
-    await clickSelector('[data-preset="hero"]');
+    await clickHud('camera-preset', 0);
     await sleep(2400);
     check('clicking a camera tab returns to its framing', await evaluate('window.__pookoo.getCamera().preset') === 'hero');
 
     // --- Pause / hold -------------------------------------------------------
-    await clickSelector('#pauseBtn');
+    await clickHud('pause');
     await sleep(200);
-    check('pause sets paused UI', await evaluate('document.body.classList.contains("is-paused") && document.getElementById("statusText").textContent') === 'Held');
+    check('pause sets paused UI state', await evaluate('window.__pookoo.getUiState().paused') === true);
     const t1 = await evaluate('window.__pookoo.scene.time');
     await sleep(700);
     const t2 = await evaluate('window.__pookoo.scene.time');
     check('scene time stops while held', Math.abs(t2 - t1) < 0.02, `${(t2 - t1).toFixed(3)} s`);
-    await clickSelector('#pauseBtn');
+    await clickHud('pause');
     await sleep(500);
-    check('resume returns to live', await evaluate('!document.body.classList.contains("is-paused") && document.getElementById("statusText").textContent') === 'Live');
+    check('resume returns to live', await evaluate('window.__pookoo.getUiState().paused') === false);
     const t3 = await evaluate('window.__pookoo.scene.time');
     await sleep(600);
     const t4 = await evaluate('window.__pookoo.scene.time');
@@ -194,13 +206,13 @@ async function main() {
     // --- Keyboard shortcuts -------------------------------------------------
     await key('h', 'KeyH', 72);
     await sleep(250);
-    check('H hides the interface', await evaluate('document.body.classList.contains("hud-hidden")'));
-    const restoreVisible = await evaluate('getComputedStyle(document.getElementById("restoreHud")).display');
-    check('restore button appears when HUD is hidden', restoreVisible !== 'none', restoreVisible);
+    check('H hides the interface', await evaluate('window.__pookoo.getUiState().hudHidden') === true);
+    const restoreVisible = await waitFor('window.__pookoo.hudButtons().some((b) => b.action === "restore")', 3000);
+    check('restore button appears when HUD is hidden', restoreVisible);
     await shot('03_hud_hidden');
-    await clickSelector('#restoreHud');
+    await clickHud('restore');
     await sleep(200);
-    check('restore button brings HUD back', !(await evaluate('document.body.classList.contains("hud-hidden")')));
+    check('restore button brings HUD back', await evaluate('window.__pookoo.getUiState().hudHidden') === false);
     await key('3', 'Digit3', 51);
     await sleep(2400);
     check('number key 3 switches to Tower', await evaluate('window.__pookoo.getCamera().preset') === 'tower');
@@ -210,13 +222,12 @@ async function main() {
     // --- Quality cycling ----------------------------------------------------
     const q0 = await evaluate('window.__pookoo.getInfo().quality');
     const expected = { high: 'balanced', balanced: 'performance', performance: 'cinematic', cinematic: 'high' };
-    await clickSelector('#qualityBtn');
+    await clickHud('quality');
     await waitFor(`window.__pookoo.getInfo().quality === '${expected[q0]}'`, 8000);
     await sleep(300);
     const q1 = await evaluate('window.__pookoo.getInfo().quality');
     check('graphics quality chip cycles preset', q1 === expected[q0], `${q0} → ${q1}`);
-    check('quality label matches engine state', await evaluate('document.getElementById("qualityValue").textContent.toLowerCase()') === q1.toLowerCase());
-    check('quality switch changes render resources', await evaluate(`window.__pookoo.getInfo().quality === '${q1}'`));
+    check('quality switch updates UI state', await evaluate(`window.__pookoo.getUiState().quality === '${q1}'`));
     await fpsNow('after balanced switch');
     // Return to High using the public hook so the rest of the run stays fast.
     await evaluate('window.__pookoo.setQuality("high")');
@@ -227,7 +238,7 @@ async function main() {
     check('render loop is running at interactive rate', perf.fps > 40, `${perf.fps.toFixed(1)} fps`);
 
     // --- Final screenshot and diagnostics ----------------------------------
-    await clickSelector('[data-preset="hero"]');
+    await clickHud('camera-preset', 0);
     await sleep(2400);
     await fpsNow('final hero');
     await shot('05_final_hero');

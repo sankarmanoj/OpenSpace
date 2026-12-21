@@ -19,10 +19,15 @@ namespace pookoo {
 struct QualityPreset {
     std::string name;
     std::string label;
+    // Internal 3D scene scale, relative to the scene reference resolution.
     float scale = 1.0f;
+    // Cap for the 3D scene reference DPR. The canvas, swap chain, composite and
+    // engine UI always follow the display's pixel density instead.
     float maxDpr = 2.0f;
+    // Reference cap for the 3D scene target, applied before scale.
     uint32_t maxPixels = 2400000;
     uint32_t shadow = 4096;
+    // Hard cap for the final 3D render target in pixels.
     uint32_t maxRenderPixels = 2400000;
 };
 
@@ -38,10 +43,14 @@ struct EngineCallbacks {
 class Engine {
 public:
     struct Size {
+        // Backing-store/swap-chain size: always the native display result (up to
+        // the engine's output safety cap).
         int outputWidth = 2;
         int outputHeight = 2;
+        // Internal 3D scene target, governed by the quality preset.
         int renderWidth = 2;
         int renderHeight = 2;
+        // Effective backing-store pixels per CSS pixel (outputWidth / CSS width).
         float dpr = 1.0f;
     };
     struct Telemetry {

@@ -23,7 +23,7 @@ private:
 
 class Canvas2D {
 public:
-    Canvas2D(int width, int height);
+    Canvas2D(int width, int height, bool willReadFrequently = false);
     /** Wraps an existing canvas element (for HUD canvases owned by the page). */
     explicit Canvas2D(emscripten::val existingCanvas);
 
@@ -46,6 +46,7 @@ public:
     void setGlobalAlpha(float alpha);
     void setShadowColor(const std::string& color);
     void setShadowBlur(float blur);
+    void setShadowOffset(float x, float y);
     void setLetterSpacing(float pixels);
     void setImageSmoothingEnabled(bool enabled);
     void setImageSmoothingQuality(const std::string& quality);
@@ -60,6 +61,7 @@ public:
     void translate(float x, float y);
     void scale(float sx, float sy);
     void rotate(float radians);
+    void resetTransform();
 
     // Paths and shapes.
     void beginPath();

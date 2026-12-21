@@ -1,5 +1,10 @@
 # LONG ASCENT (working title)
 
+> **Implementation note:** this is an earlier, broader design study and is kept
+> for historical context. References below to a DOM or TypeScript interface are
+> part of that plan. The shipped Long Ascent interface is now an in-engine C++
+> HUD and HUD overlay; see [docs/hud.md](hud.md).
+
 ## A cooperative solar-colonization game for the browser
 
 **Game design and technical architecture / working design document**  
