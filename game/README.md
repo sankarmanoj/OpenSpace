@@ -67,7 +67,8 @@ requirements (see [`../pookoo/README.md`](../pookoo/README.md)).
 Output: `web/wasm/long-ascent.js` + `web/wasm/long-ascent.wasm`. The game build
 finds every `.cpp` under `game/src` automatically, compiles the game, and links
 `pookoo/build/libpookoo.a`. The page in `web/index.html` loads the generated
-module at the end of the body.
+module at the end of the body and versions the loader/WASM URLs per page load,
+so a plain reload picks up a fresh build instead of cached bytes.
 
 ## Tests
 

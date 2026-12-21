@@ -487,6 +487,21 @@
       });
     })();
   </script>
-  <script src="./wasm/long-ascent.js"></script>
+  <script>
+    // Local development reuses the same wasm filenames across builds. Version
+    // the loader and the WASM binary on every page load so a normal reload
+    // always picks up the newest engine/game build instead of a cached one.
+    window.Module = {
+      locateFile: function (path, prefix) {
+        return prefix + path + (path.slice(-5) === '.wasm' ? '?v=' + Date.now() : '');
+      }
+    };
+    (function () {
+      var script = document.createElement('script');
+      script.src = './wasm/long-ascent.js?v=' + Date.now();
+      script.async = true;
+      document.body.appendChild(script);
+    })();
+  </script>
 </body>
 </html>

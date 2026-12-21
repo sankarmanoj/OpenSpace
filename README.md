@@ -26,7 +26,7 @@ To rebuild the engine and game from the C++ sources:
 ./game/build.sh           # game + web/wasm (runs the engine build automatically)
 ```
 
-The first build downloads the emdawnwebgpu port into the repository's `.emcache/`.
+The first build downloads the emdawnwebgpu port into the repository's `.emcache/`. The page versions the generated loader and WASM per load, so a normal reload picks up a rebuild rather than cached bytes.
 
 The interface starts in **Hero** view of Meridian Launch Complex with the camera drifting slowly. Use the chips and tabs to fly the five cameras, scrub graphics quality, hold the scene clock or hide the interface. To launch, click **Launch Long Ascent 07** in the scene card and press **Space** to ignite stage 1 — see [Manual launch](#manual-launch). To jump straight into the second scene, use the **Meridian | Orbit** switch in the top bar or open `http://localhost:8080/?scene=orbit`; see [Rocket Pod in Orbit](#rocket-pod-in-orbit). Both scenes run at 60 fps at 1920×1200 on the High preset on an Apple M3 Pro in headless Chrome.
 
