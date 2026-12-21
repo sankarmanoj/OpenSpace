@@ -209,7 +209,14 @@ void OrbitMap::sync(const OrbitDisplay& orbit, const PerspectiveCamera& camera) 
         if (!show) return;
         const float dist = v3Len(mapOrigin + local - camera.position);
         const float labelScale = std::max(110.0f, dist * 0.032f);
-        label->position = local + v3Scale(up, markerRadius + labelScale * 0.72f);
+        // Offset along the line away from the planet so labels clear the globe
+        // instead of being depth-clipped by its limb (the quad is 2:1, so use a
+        // margin larger than half its diagonal).
+        Vec3 outward = local;
+        outward.z = 0.0f;
+        const float outLen = v3Len(outward);
+        outward = outLen > 1.0f ? v3Scale(outward, 1.0f / outLen) : up;
+        label->position = local + v3Scale(outward, markerRadius + labelScale * 1.25f);
         label->scale = {labelScale, labelScale, labelScale};
         label->hasQuaternion = true;
         label->quaternion = billboard;

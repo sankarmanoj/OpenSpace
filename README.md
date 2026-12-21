@@ -4,9 +4,9 @@
 
 Long Ascent is a cooperative space-program game in development; this repository contains two playable 3D environments. **Meridian Launch Complex** holds the 91-metre Long Ascent 07 heavy-lift rocket on Pad 01 — an orange core stage and white boosters beside a grey lattice service tower, swing arms, lightning masts, tank farm, integration hall, grassy headlands and offshore islands in clear morning light over the Nerid coast. The launch is playable: enter flight control and fly a manual, KSP-style ascent with throttle, attitude control, SAS modes, staging and a navball to the 100 km space line.
 
-**Rocket Pod in Orbit** is the second scene: a crewed RP-01 pod above a satellite-textured Earth, with a ceramic command capsule, gold-foil service module, solar wings and a single vacuum engine. Real NASA Blue Marble and Black Marble imagery turns beneath it while weather drifts across the day side and city lights appear beyond the terminator. The pod is flyable: click **Pilot RP-01** to use RCS attitude and translation, SAS modes, a throttleable main engine, an orbit-data HUD and time warp to raise the orbit, coast an elliptical transfer and reset to a circular orbit.
+**Rocket Pod in Orbit** is the second scene: a crewed RP-01 pod above a satellite-textured Earth, with a ceramic command capsule, gold-foil service module, solar wings and a single vacuum engine. Real NASA Blue Marble and Black Marble imagery turns beneath it while weather drifts across the day side and city lights appear beyond the terminator. The pod is flyable: click **Pilot RP-01** to use RCS attitude and translation, SAS modes, a throttleable main engine, an orbit-data HUD and time warp to raise the orbit, coast an elliptical transfer and reset to a circular orbit. A KSP-style full-orbit map — the **Map** camera tab, or **M** while piloting — plots the complete orbit with apoapsis, periapsis and RP-01 markers.
 
-The demo runs on **Pookoo**, a compact, dependency-free C++20 game engine built directly on WebGPU and WGSL and compiled to WebAssembly. It focuses on the things that make real-time scenes feel photographic: HDR lighting, image-based reflections, soft sun shadows, a physically based material pipeline, atmospheric perspective and a filmic lens. All geometry, signage, clouds and particles in both scenes are generated at runtime; the orbit scene's three Earth maps are the only external image assets (see [Earth imagery credits](#earth-imagery-credits)). Long Ascent is the game; Pookoo is the engine, and both — renderer, scenes, flight simulation and page shell — are implemented in C++ under [pookoo-cpp/](pookoo-cpp/).
+The demo runs on **Pookoo**, a compact, dependency-free C++20 game engine built directly on WebGPU and WGSL and compiled to WebAssembly. It focuses on the things that make real-time scenes feel photographic: HDR lighting, image-based reflections, soft sun shadows, a physically based material pipeline, atmospheric perspective and a filmic lens. All geometry, signage, clouds and particles in both scenes are generated at runtime; the orbit scene's three Earth maps are the only external image assets (see [Earth imagery credits](#earth-imagery-credits)). Long Ascent is the game; Pookoo is the engine, and both — renderer, scenes, flight simulation and page shell — are implemented in C++ in the [Pookoo engine](pookoo/) and the [Long Ascent game](game/).
 
 ![Long Ascent — Meridian Launch Complex](docs/long-ascent-hero.jpg)
 
@@ -22,7 +22,8 @@ Open the URL in a current WebGPU-capable browser (Chrome, Edge, or a recent Safa
 To rebuild the engine and game from the C++ sources:
 
 ```bash
-./pookoo-cpp/build.sh     # Emscripten 4.0.10+ with the emdawnwebgpu port
+./pookoo/build.sh         # engine static library (Emscripten + emdawnwebgpu port)
+./game/build.sh           # game + web/wasm (runs the engine build automatically)
 ```
 
 The first build downloads the emdawnwebgpu port into the repository's `.emcache/`.
@@ -117,14 +118,14 @@ http://localhost:8080/?scene=orbit&preset=limb
 http://localhost:8080/?scene=orbit&preset=pod&hud=0&auto=0&paused=1
 ```
 
-The pod hangs 40 km above the planet. Outside control mode, drag to orbit the camera, scroll to zoom, and use the **Orbit · Limb · Pod · Planet · Terminator** camera tabs (keys **1–5**) for the five framings. The **Launch** entry is hidden in space; **Pilot RP-01** takes its place. The graphics, drift, hold and hide controls work as they do at Meridian. The pod rolls slowly, the Earth turns beneath it, the weather drifts relative to the surface, the navigation strobe pulses and the terminator carries the Black Marble city lights into view.
+The pod hangs 40 km above the planet. Outside control mode, drag to orbit the camera, scroll to zoom, and use the **Orbit · Limb · Pod · Planet · Terminator · Map** camera tabs (keys **1–6**) for the six framings. The **Launch** entry is hidden in space; **Pilot RP-01** takes its place. The graphics, drift, hold and hide controls work as they do at Meridian. The pod rolls slowly, the Earth turns beneath it, the weather drifts relative to the surface, the navigation strobe pulses and the terminator carries the Black Marble city lights into view.
 
 Click **Pilot RP-01** to take manual control. The camera pulls back to a control framing and the orbit HUD replaces the scene card and dock; drag, wheel and double-click still move the camera. While the HUD is up, W/A/S/D/Q/E, Space, T/F, R, the arrow keys, comma/period and Backspace are flight controls rather than view shortcuts; the graphics, hold and hide buttons remain available.
 
 | | |
 | --- | --- |
 | ![The Rocket Pod in Orbit interface](docs/rocket-pod-orbit.jpg) | ![The RP-01 pod above the Mediterranean](docs/rocket-pod-orbit-hero.jpg) |
-| **Interface** — the Orbit framing with its scene card and five orbit cameras | **Orbit** — the RP-01 pod above the Mediterranean and North Africa |
+| **Interface** — the Orbit framing with its scene card and six orbit cameras | **Orbit** — the RP-01 pod above the Mediterranean and North Africa |
 
 ![Earth from low orbit](docs/rocket-pod-earth.jpg)
 
@@ -158,7 +159,14 @@ While the orbit HUD is up, the pod uses the instrument-cluster layout from the l
 | **Backspace** | Reset to a circular 40 km orbit with full propellant |
 | **Esc** or the pause button | Hold or resume the orbital simulation |
 | **H** | Hide or restore the interface |
+| **M** | Toggle the full-orbit map while piloting (also the **Orbit map** button in the HUD) |
 | **EXIT ORBIT CONTROL** | Leave manual control and return to the previous orbit camera framing |
+
+The **Map** tab (key **6**) frames the whole orbital ellipse around Earth; while piloting, **M** or the **Orbit map** button toggles the same view without leaving manual control. The map draws the complete orbit through RP-01, billboard apoapsis/periapsis markers, and a stable full-orbit framing even as burns raise apoapsis. The engine plume was also rebuilt as a soft, view-angle-faded vacuum plume driven by a dedicated additive shader, and the procedural star field now reconstructs its ray from camera rotation only so orbital stars stay fixed as the pod climbs.
+
+![The full-orbit map](docs/rocket-pod-orbit-map.jpg)
+
+*Orbit Map — the complete orbital ellipse with RP-01, Ap and Pe markers.*
 
 The simulation is a simplified planar two-body orbit around the game's 600 km scaled globe, using the same gravity parameter as the launch flight. RP-01's main engine is 10 kN at 340 s, and its 430 kg propellant load gives about 112 m/s of ideal delta-v; the engine adds a blue-white vacuum plume and a matching local light. Burns along the pod's nose change the orbit, the HUD reports altitude, velocity, apoapsis, periapsis, period, mass, propellant and throttle, and the navball carries prograde, retrograde and radial markers. SAS Prograde or Retrograde holds the nose on the burn direction; pressing a movement key briefly overrides the hold and releasing it re-acquires the target. Time warp advances the orbit ×5, ×20 or ×100 while attitude control stays real-time, and igniting the main engine drops it back to ×1. Below 8 km a safety autopilot reboosts to a circular 40 km orbit, propellant depletion cuts the engine, and Backspace resets the flight and refuels. Out-of-plane motion and inclination are not modelled; the orbit, engine and time warp are a gameplay flight model rather than a mission-grade propagator.
 
@@ -200,14 +208,14 @@ Pookoo is deliberately small, readable and dependency-free. The engine, the game
 
 | Layer | What it does |
 | --- | --- |
-| **Core** (`engine.hpp/.cpp`) | Adapter/device and surface setup, quality tiers, DPR and pixel budgets, render-target sizing, the animation loop, pause/time-scale, telemetry, device-loss callback. |
-| **Renderer** (`renderer.hpp/.cpp`) | WGSL module compilation, pipeline and bind-group layouts, mesh/texture upload, environment bake, shadow-map fitting, the full frame graph and quality-dependent shadow-map sizing. |
-| **Scene** (`scene.hpp/.cpp`) | `Scene`, `Node` hierarchy with Euler or quaternion orientation, `Mesh`, `PerspectiveCamera`, `Sky` configuration, point lights, fog, post settings, particle systems and an `OrbitRig` helper. |
-| **Geometry** (`geometry.hpp/.cpp`) | Box, quad, plane, lathe/revolved surfaces, cylinders/cones, spheres, curved decals, swept tubes, catenaries, beams and a merging `MeshBuilder` that turns thousands of parts into a handful of draws. |
-| **Materials & assets** (`material.hpp/.cpp`, `canvas2d.hpp/.cpp`) | PBR/foliage/terrain/pad/water/flame/planet/atmosphere material definitions, sRGB linearisation, C++-driven Canvas2D procedural textures (signage, wordmarks, grass/shrub cards, tileable turf and particle noise), text decals and LED signs. |
-| **Math & noise** (`math.hpp`) | Column-major `mat4`, quaternion helpers, projectors, inverse/transpose/normal matrices, colour conversion, seeded RNG, value noise and fBm. |
-| **Shaders** (`pookoo-cpp/shaders/*.wgsl`) | Sky model with a star field and altitude-aware horizon, IBL baking, shadow depth, PBR/foliage/terrain/pad/water/flame/planet/atmosphere materials, a world-space volumetric cloud pass, soft particles, bloom and composite. Includes are resolved into `src/shader_sources.hpp` at build time. |
-| **Game** (`game/src/meridian.cpp`, `orbit.cpp`, `flight.cpp`, `app.cpp`) | The Meridian complex (about 193 draws and 550K triangles at rest, built procedurally at load), the Rocket Pod in Orbit scene, the manual flight model and navball, scene switching and the camera/input/HUD/page shell. The rocket is split into dynamic core, upper and booster hierarchies with separate flame meshes, and a hidden 600 km scaled-space planet is generated for high-altitude flight. |
+| **Core** (`pookoo/include/pookoo/engine.hpp`, `pookoo/src/runtime/engine.cpp`) | Adapter/device and surface setup, quality tiers, DPR and pixel budgets, render-target sizing, the animation loop, pause/time-scale, telemetry, device-loss callback. |
+| **Renderer** (`pookoo/src/render/renderer*.cpp`, `renderer.hpp`) | WGSL module compilation, pipeline and bind-group layouts, mesh/texture upload, environment bake, shadow-map fitting, the full frame graph and quality-dependent shadow-map sizing. |
+| **Scene** (`pookoo/src/scene/scene.cpp`) | `Scene`, `Node` hierarchy with Euler or quaternion orientation, `Mesh`, `PerspectiveCamera`, `Sky` configuration, point lights, fog, post settings, particle systems and an `OrbitRig` helper. |
+| **Geometry** (`pookoo/src/core/geometry.cpp`) | Box, quad, plane, lathe/revolved surfaces, cylinders/cones, spheres, curved decals, swept tubes, catenaries, beams and a merging `MeshBuilder` that turns thousands of parts into a handful of draws. |
+| **Materials & assets** (`pookoo/src/material/material.cpp`, `pookoo/src/platform/canvas2d.cpp`) | PBR/foliage/terrain/pad/water/flame/plume/planet/atmosphere material definitions, sRGB linearisation, C++-driven Canvas2D procedural textures (signage, wordmarks, grass/shrub cards, tileable turf and particle noise), text decals and LED signs. |
+| **Math & noise** (`pookoo/include/pookoo/math.hpp`) | Column-major `mat4`, quaternion helpers, projectors, inverse/transpose/normal matrices, colour conversion, seeded RNG, value noise and fBm. |
+| **Shaders** (`pookoo/shaders/*.wgsl`) | Sky model with a star field and altitude-aware horizon, IBL baking, shadow depth, PBR/foliage/terrain/pad/water/flame/plume/planet/atmosphere materials, a world-space volumetric cloud pass, soft particles, bloom and composite. Includes are resolved into `src/shader_sources.hpp` at build time. |
+| **Game** (`game/src/scenes/meridian/`, `game/src/scenes/orbit/`, `game/src/objects/`, `game/src/flight/`, `game/src/ui/`) | The Meridian complex (about 193 draws and 550K triangles at rest, built procedurally at load), the Rocket Pod in Orbit scene and its full-orbit map, the manual flight model and navball, scene switching and the camera/input/HUD/page shell. Scene entities derive from `game::Object` and are owned by `game::GameScene`; the rocket is split into dynamic core, upper and booster hierarchies with separate flame meshes, and a hidden 600 km scaled-space planet is generated for high-altitude flight. |
 
 ### Frame graph
 
@@ -250,7 +258,7 @@ Targets are capped separately, so high-DPI phones and 4K monitors stay inside a 
 
 ### Use Pookoo from C++
 
-The engine is a normal C++20 library. Add `pookoo-cpp/include` to the include path and compile the engine sources with the game sources, exactly as `pookoo-cpp/build.sh` does.
+The engine is a normal C++20 static library. Add `pookoo/include` to the include path, link `pookoo/build/libpookoo.a`, and finalise the WASM module with the game sources, exactly as `game/build.sh` does.
 
 ```cpp
 #include "pookoo/engine.hpp"
@@ -279,31 +287,51 @@ engine->init([engine]() {
 }, [](const std::string& error) { /* show an error */ });
 ```
 
-Useful entry points (all declared in `pookoo-cpp/include/pookoo/`):
+Useful entry points (all declared in `pookoo/include/pookoo/`):
 
 - `Engine` — `init(onReady, onError)`, `setScene(scene)`, `start()`, `stop()`, `setPaused(bool)`, `setQuality(name)`, `setTimeScale(n)`, `applySize()`; configure it with `EngineCallbacks{onStage, onDeviceLost, onFrame}`.
 - `Scene` — root `Node` hierarchy, `PerspectiveCamera`, `Sky`, point lights, fog, `post` settings and `onUpdate(dt, time)`. Mark moving meshes `dynamic = true` so their object uniforms are rewritten each frame.
 - Geometry — the `MeshBuilder` primitives (box, quad, plane, lathe, cylinder, sphere, curved decal, tube, catenary, beams) and `Geometry` buffers with bounds.
 - Materials — `MaterialBuilder` via `pookoo::material(name)…build()` with the `pbr`, `foliage`, `terrain`, `pad`, `water`, `flame`, `planet` and `atmosphere` shaders; procedural textures via `canvasTexture`, `Canvas2D`, `textDecal`, `lightSignTexture`, `flagTexture`, `particleNoiseTexture` and `TextureAsset`.
-- `FxSystem` and `scene->fx` for soft-particle systems (see `buildSteam()` and the dynamic `flight-smoke` bank in `meridian.cpp`).
+- `FxSystem` and `scene->fx` for soft-particle systems (see `buildSteam()` and the dynamic `flight-smoke` bank in `game/src/scenes/meridian/effects/effects.cpp`).
 - `scene->terrainMap`, `terrainMapTransform`, `terrainMapRange` for terrain/water shaders that need a CPU-baked height field.
 
-`pookoo-cpp/game/src/meridian.cpp` is the worked example for a ground scene: terrain, sea, the rocket, all structures, signage, particle emitters, the five camera presets and the sky setup. `pookoo-cpp/game/src/orbit.cpp` shows a second scene built on the same engine, including the satellite-map planet material, axial spin hierarchy, tight shadow fit and the procedural rocket pod. `pookoo-cpp/game/src/app.cpp` shows the DOM/camera/input shell and scene switch, and `pookoo-cpp/game/src/flight.cpp` the flight model and navball.
+The game is the worked example: `game/src/scenes/meridian/meridian_scene.cpp` assembles the ground scene from terrain, launch-complex, support and vegetation objects; `game/src/scenes/orbit/orbit_scene.cpp` builds the satellite-map planet, spinning hierarchy, tight shadow fit, procedural rocket pod and full-orbit map; `game/src/objects/` contains one folder per object type; `game/src/flight/` holds the flight model and navball; and `game/src/ui/` is the DOM/camera/input shell and hook. See [`game/README.md`](game/README.md) for the object model and scene ownership.
 
 ## Project layout
 
 ```text
-pookoo-cpp/
-  README.md                  C++ engine/game architecture notes
+pookoo/
+  README.md                  engine notes, module map and renderer design
   include/pookoo/            public engine headers (math, geometry, scene, material,
                              canvas2d, renderer, engine)
-  src/                       engine implementation + embedded WGSL header (generated)
-  shaders/                   WGSL sources used by the C++ engine
+  src/core/                  geometry.cpp
+  src/scene/                 scene.cpp
+  src/material/              material.cpp
+  src/platform/              canvas2d.cpp
+  src/render/                renderer facade, pipelines, resources, targets,
+                             environment, clouds, frame submission and internals
+  src/runtime/               engine.cpp
+  src/shader_sources.hpp     generated shader embedding
+  shaders/                   WGSL sources
   scripts/embed_shaders.py   resolves //#include and writes src/shader_sources.hpp
-  game/include/longascent/   game headers (meridian, orbit, flight)
-  game/src/                  meridian.cpp, orbit.cpp, flight.cpp, app.cpp (main/UI/input/HUD)
   tests/geometry_audit.cpp   primitive winding/normal regression audit
-  build.sh                   Emscripten + emdawnwebgpu build
+  build.sh                   builds pookoo/build/libpookoo.a
+game/
+  README.md                  game notes, object model, orbit map and build/test steps
+  include/game/
+    core/                    Object, GameScene, CameraPreset, world constants
+    common/                  shared PartMap helper
+    objects/                 one folder per object type (rocket, terrain, launch pad,
+                             service tower, hangar, tank farm, water tower,
+                             lightning protection, floodlight mast, ground support,
+                             vegetation, Nerid planet, rocket pod, orbit map)
+    scenes/meridian/         MeridianScene + materials/textures/effects
+    scenes/orbit/            OrbitScene, OrbitPodController, orbit display state
+    flight/                  RocketFlight, flight data and navball
+    ui/                      application shell and page hook
+  src/                       C++ implementations mirroring the include tree
+  build.sh                   compiles the game and links pookoo/build/libpookoo.a
 web/
   index.html                 Long Ascent demo page, semantic HUD and loader
   styles.css                 visual system, responsive layout, reduced-motion rules
@@ -314,7 +342,7 @@ web/
 tools/
   cdp_pookoo.mjs             generic headless-Chrome screenshot/probe harness
   long_ascent_e2e.mjs        end-to-end UI and input checks for Meridian over CDP
-  orbit_e2e.mjs              scene switch, orbit cameras, pointer controls and deep-link checks
+  orbit_e2e.mjs              orbit cameras, full-orbit map, control and deep-link checks
   launch_e2e.mjs             launch control, KSP keys, staging and mission checks over CDP
   geometry_audit.mjs         compiles and runs the C++ winding/normal audit
 docs/
@@ -327,7 +355,7 @@ docs/
 
 ### Renderer notes
 
-- WGSL files can include each other with `//#include "file.wgsl"`. `pookoo-cpp/scripts/embed_shaders.py` resolves and deduplicates the includes at build time and emits `src/shader_sources.hpp`; the renderer compiles those embedded sources at boot and surfaces compile errors with file/line information in the page and console.
+- WGSL files can include each other with `//#include "file.wgsl"`. `pookoo/scripts/embed_shaders.py` resolves and deduplicates the includes at build time and emits `src/shader_sources.hpp`; the renderer compiles those embedded sources at boot and surfaces compile errors with file/line information in the page and console.
 - The cube faces are baked in `+X, -X, +Y, -Y, +Z, -Z` order with a shared direction function in `env_source.wgsl` and `env_filter.wgsl`. The sky background and both bake paths call the same `skyRadiance` function.
 - All static scene parts are merged by material through `MeshBuilder`; the few alpha-cutout foliage cards are merged per material as well, and the stageable rocket keeps its core, upper stage and twin boosters as separate dynamic hierarchies. That is why a scene with hundreds of railing posts, tower beams, pipes, bolts, grass clumps and shrubs costs only about 193 draw calls at rest, with a handful more while flying.
 - The frame UBO is 736 bytes and the object UBO is 192 bytes, both laid out by hand to match the WGSL structs; texture bindings are uniform across material kinds. The GPU-side code makes no per-frame allocations in the steady state.
@@ -338,7 +366,7 @@ docs/
 The browser test harnesses need Node 22+ (for the built-in WebSocket) and Google Chrome; set `CHROME` if it lives somewhere else. The geometry audit needs a host C++20 compiler (`c++`, or set `CXX`). Rebuild the WASM module, start a server, then run the checks:
 
 ```bash
-./pookoo-cpp/build.sh
+./game/build.sh
 ./serve.sh 8080 &
 node tools/geometry_audit.mjs
 node tools/long_ascent_e2e.mjs http://127.0.0.1:8080/
@@ -346,8 +374,9 @@ node tools/long_ascent_e2e.mjs http://127.0.0.1:8080/
 # wheel zoom, hold/resume clock, HUD hide/restore, keyboard shortcuts, quality cycle,
 # settled frame rate, and zero console errors.
 node tools/orbit_e2e.mjs http://127.0.0.1:8080/
-# 66/66 checks: scene switch, orbit camera tabs and 1-5 keys, pointer orbit, wheel zoom,
-# double-click recentre, Pilot RP-01 entry, control HUD state, SAS prograde alignment,
+# 71/71 checks: scene switch, orbit camera tabs and 1-6 keys, pointer orbit, wheel zoom,
+# double-click recentre, full-orbit map tab and pilot map toggle, Pilot RP-01 entry,
+# control HUD state, SAS prograde alignment,
 # main-engine burn and cutoff, RCS, SAS modes, manual attitude, time warp, orbit reset,
 # exit framing, return to Meridian, direct orbit deep link, and no console errors.
 node tools/launch_e2e.mjs http://127.0.0.1:8080/
@@ -382,7 +411,7 @@ The test run reported in this README was performed in headless Chrome 159 on an 
 
 The earlier C++ → WebAssembly fly-through prototype remains in the repository untouched under `web/aether/` (open `/aether/` once the server is running) and its source lives in `src/`, `shaders/`, `build.sh`, `tools/embed_shaders.py`, `tools/cdp_shots.mjs` and `tools/cdp_controls.mjs`. Its captures moved to `docs/aether/`. It shares the WebGPU/WGSL and Emscripten toolchain background with Pookoo, but Pookoo’s runtime is independent and does not use those files.
 
-The previous JavaScript implementation of Pookoo and the Long Ascent shell, Meridian scene and flight controller is preserved for reference in `docs/legacy-js-archive.zip`. It is not loaded, built or required by the game: the page now runs only the C++ module in `web/wasm/`, and the source of truth for the engine and game is `pookoo-cpp/`.
+The previous JavaScript implementation of Pookoo and the Long Ascent shell, Meridian scene and flight controller is preserved for reference in `docs/legacy-js-archive.zip`. It is not loaded, built or required by the game: the page now runs only the C++ module in `web/wasm/`, and the source of truth for the engine is `pookoo/` and for the game is `game/`.
 
 ## Earth imagery credits
 

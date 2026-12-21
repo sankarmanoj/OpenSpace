@@ -1,0 +1,87 @@
+# Long Ascent — game
+
+The Long Ascent game code, built on the [Pookoo engine](../pookoo/). All game
+logic, scenes, objects, flight simulation, HUD updates and page input are C++20
+compiled to WebAssembly; the browser loads only Emscripten's generated loader
+and the WASM module. No game JavaScript is loaded at runtime.
+
+## Layout
+
+```text
+game/
+  include/game/
+    core/                 Object, GameScene, CameraPreset, world constants
+    common/               shared procedural helpers (PartMap)
+    objects/              one folder per object type:
+                          rocket, nerid_planet, rocket_pod, orbit_map, terrain,
+                          launch_pad, service_tower, hangar, tank_farm,
+                          water_tower, lightning_protection, floodlight_mast,
+                          ground_support, vegetation
+    scenes/meridian/      MeridianScene, materials, textures and scene effects
+    scenes/orbit/         OrbitScene, OrbitPodController, orbit display state
+    flight/               RocketFlight, flight events/HUD data, navball
+    ui/                   application shell and page hook
+  src/                    C++ implementations mirroring the include tree
+  build.sh                builds the engine if needed, then links the game
+```
+
+Every scene entity derives from `game::Object`, which extends the engine's
+`pookoo::Node`. `game::GameScene` owns its objects through
+`createObject<T>(...)`; the engine scene graph remains non-owning. The two
+concrete scenes are `MeridianScene` and `OrbitScene`. `MeridianScene` owns the
+`Rocket`, `NeridPlanet`, launch-complex objects, effects and the `RocketFlight`
+controller. `OrbitScene` owns the Earth (`NeridPlanet` with the satellite-map
+material), the `RocketPod`, the `OrbitMap` overlay and the orbital controller.
+
+Shared procedural construction uses `game::PartMap` rather than per-scene
+copies. Meridian materials/textures/effects live under
+`scenes/meridian/{materials,textures,effects}`, and orbit materials/textures
+under `scenes/orbit/{materials,textures}`.
+
+## Orbit map
+
+The Rocket Pod scene includes a full-orbit map:
+
+- The sixth orbit camera tab (**Map**, key **6**) frames the complete orbital
+  ellipse around Earth.
+- While piloting, the **Orbit map** button in the HUD (or **M**) toggles the
+  same view without leaving manual control; **M** again restores the close-up
+  pilot camera.
+- `game::OrbitMap` is a type-folder `Object` that draws a luminous orbit ellipse
+  through the pod plus billboard `RP-01`, `Ap` and `Pe` markers. The controller
+  exposes a small `OrbitDisplay` snapshot (radius, eccentricity, semi-major axis,
+  apsis radii and periapsis angle) for the visualization. The map switches the
+  camera to a wide depth range and uses its own far plane so the full globe and
+  orbit fit.
+
+## Build
+
+Requires Emscripten 4.0.10+ with the `emdawnwebgpu` port and the engine's build
+requirements (see [`../pookoo/README.md`](../pookoo/README.md)).
+
+```bash
+./game/build.sh            # release; builds pookoo first, then game
+./game/build.sh --dev      # debug assertions / safe heap
+```
+
+Output: `web/wasm/long-ascent.js` + `web/wasm/long-ascent.wasm`. The game build
+finds every `.cpp` under `game/src` automatically, compiles the game, and links
+`pookoo/build/libpookoo.a`. The page in `web/index.html` loads the generated
+module at the end of the body.
+
+## Tests
+
+From the repository root, with a server on port 8080:
+
+```bash
+./serve.sh 8080 &
+node tools/long_ascent_e2e.mjs http://127.0.0.1:8080/   # Meridian explore UI
+node tools/orbit_e2e.mjs http://127.0.0.1:8080/         # orbit, map, control, deep link
+node tools/launch_e2e.mjs http://127.0.0.1:8080/        # launch, flight, staging
+node tools/geometry_audit.mjs                           # native geometry audit
+```
+
+The window hook exposes a facade over live C++ state (engine telemetry, camera,
+scene time/sky/camera/userData mirrors, flight state, orbit state including the
+`mapView` flag, and `setPreset`/`setScene`/`setQuality`/`startFlight` helpers) so
+the tests can drive the game without any JavaScript game code.
