@@ -37,6 +37,9 @@ const QualityPreset* qualityPreset(const std::string& name);
 struct EngineCallbacks {
     std::function<void(const char*)> onStage;
     std::function<void(const std::string&)> onDeviceLost;
+    // Runs after the scene update and before the renderer samples the camera.
+    std::function<void(float, class Engine&)> onBeforeRender;
+    // Runs after the frame has been submitted.
     std::function<void(float, class Engine&)> onFrame;
 };
 

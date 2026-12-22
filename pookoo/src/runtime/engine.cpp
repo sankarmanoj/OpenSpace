@@ -328,6 +328,7 @@ void Engine::tick() {
             s->time += dt * timeScale_;
             if (s->onUpdate) s->onUpdate(dt, s->time);
         }
+        if (callbacks_.onBeforeRender) callbacks_.onBeforeRender(dt, *this);
         if (renderer_) renderer_->render(s);
     }
     fpsFrames_++;

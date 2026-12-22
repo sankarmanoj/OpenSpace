@@ -322,7 +322,8 @@ The engine is a normal C++20 static library. Add `pookoo/include` to the include
 using namespace pookoo;
 
 EngineCallbacks callbacks;
-callbacks.onFrame = [](float dt, Engine& engine) { /* per-frame camera / HUD work */ };
+callbacks.onBeforeRender = [](float dt, Engine& engine) { /* camera pose for this frame */ };
+callbacks.onFrame = [](float dt, Engine& engine) { /* post-frame HUD / telemetry work */ };
 Engine* engine = new Engine("#stage", "high", callbacks);
 engine->init([engine]() {
     Scene* scene = new Scene("my-scene");
@@ -343,7 +344,7 @@ engine->init([engine]() {
 
 Useful entry points (all declared in `pookoo/include/pookoo/`):
 
-- `Engine` — `init(onReady, onError)`, `setScene(scene)`, `start()`, `stop()`, `setPaused(bool)`, `setQuality(name)`, `setTimeScale(n)`, `applySize()`; configure it with `EngineCallbacks{onStage, onDeviceLost, onFrame}`.
+- `Engine` — `init(onReady, onError)`, `setScene(scene)`, `start()`, `stop()`, `setPaused(bool)`, `setQuality(name)`, `setTimeScale(n)`, `applySize()`; configure it with `EngineCallbacks{onStage, onDeviceLost, onBeforeRender, onFrame}`.
 - `Renderer` — `setUiImage(rgba, width, height)` / `setUiVisible(bool)` upload an engine-painted HUD bitmap for the final overlay pass; `setShadowMapSize`, frame stats, resize and output sizes are also public.
 - `Scene` — root `Node` hierarchy, `PerspectiveCamera`, `Sky`, point lights, fog, `post` settings and `onUpdate(dt, time)`. Mark moving meshes `dynamic = true` so their object uniforms are rewritten each frame.
 - Geometry — the `MeshBuilder` primitives (box, quad, plane, lathe, cylinder, sphere, curved decal, tube, catenary, beams) and `Geometry` buffers with bounds.

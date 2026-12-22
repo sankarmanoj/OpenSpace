@@ -366,6 +366,7 @@ struct App {
     void syncOrbitFacade();
 
     // Frame/boot.
+    void onEnginePreRender(float dt);
     void onEngineFrame(float dt);
     void showError(const std::string& message);
     void bootStart();
@@ -1162,19 +1163,14 @@ void App::updateFlightCamera(float dt) {
     applyRig(displayRig());
 }
 
-void App::onEngineFrame(float dt) {
+void App::onEnginePreRender(float dt) {
     if (!ready_ || !scene_) return;
-    if (!hookScene_.isUndefined() && !hookScene_.isNull()) {
-        hookScene_.set("time", static_cast<double>(scene_->time));
-    }
     if (flightMode_ && flight_) {
         // GameScene owns the engine scene.onUpdate callback and runs the
-        // flight physics there before rendering. This frame callback runs
-        // after the engine renders, so the tracking camera is posed for the
-        // next frame (the velocity feed-forward keeps the target current).
+        // flight physics there before rendering. Pose the tracking camera
+        // after that update so the vehicle and its follow target are rendered
+        // from the same simulation state.
         if (!paused_) updateFlightCamera(dt);
-        refreshHud();
-        syncHookFacade();
         return;
     }
     if (orbitControlMode_) {
@@ -1182,8 +1178,6 @@ void App::onEngineFrame(float dt) {
             if (!orbitMapMode_) rig_.target.y = controller->altitude() + orbitTargetOffsetY_;
             applyRig(displayRig());
             if (orbitMapMode_ && orbit_) orbit_->syncOrbitMap();
-            refreshHud();
-            syncHookFacade();
             return;
         }
     }
@@ -1206,6 +1200,14 @@ void App::onEngineFrame(float dt) {
     if (std::fabs(targetWeight - driftWeight_) < 0.001f) driftWeight_ = targetWeight;
     applyRig(displayRig());
     if (orbitActive() && orbit_ && orbit_->mapView()) orbit_->syncOrbitMap();
+}
+
+void App::onEngineFrame(float dt) {
+    (void)dt;
+    if (!ready_ || !scene_) return;
+    if (!hookScene_.isUndefined() && !hookScene_.isNull()) {
+        hookScene_.set("time", static_cast<double>(scene_->time));
+    }
     refreshHud();
     syncHookFacade();
 }
@@ -1345,6 +1347,7 @@ void App::bootCheckGpuAndInit() {
         showError("The GPU device was lost. " + message + " Reload the page to rebuild the renderer.");
     };
     callbacks.onFrame = [this](float dt, Engine&) { this->onEngineFrame(dt); };
+    callbacks.onBeforeRender = [this](float dt, Engine&) { this->onEnginePreRender(dt); };
 
     engine_ = std::make_unique<Engine>("#stage", qualityName_, std::move(callbacks));
     engine_->init([this]() { this->onEngineReady(); },
