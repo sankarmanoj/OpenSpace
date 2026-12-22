@@ -715,97 +715,30 @@ void drawBallisticProfile(Canvas2D& ctx, const FlightHudState& state) {
 // ---------------------------------------------------------------------------
 
 void glassPanel(Canvas2D& c, const Rect& r, float radius, bool lightFrame, float rim, float s, bool screws) {
+    // Minimal HUD surface: a translucent tint and a hairline edge. The heavy
+    // metal frame and screws stay out of the way of the scene.
+    (void)rim;
+    (void)screws;
     c.save();
-    c.setShadowColor("rgba(0, 0, 0, 0.48)");
-    c.setShadowBlur(22.0f * s);
-    c.setShadowOffset(0.0f, 8.0f * s);
-    if (lightFrame) {
-        CanvasGradient frame = c.createLinearGradient(0.0f, r.y, 0.0f, r.y + r.h);
-        frame.addColorStop(0.0f, "#f7f6f1");
-        frame.addColorStop(0.05f, "#dfe2e1");
-        frame.addColorStop(0.30f, "#c9cecf");
-        frame.addColorStop(0.55f, "#a9afb0");
-        frame.addColorStop(0.78f, "#d0d4d4");
-        frame.addColorStop(1.0f, "#858b8d");
-        fillRoundGrad(c, r, radius, frame);
-    } else {
-        CanvasGradient frame = c.createLinearGradient(0.0f, r.y, 0.0f, r.y + r.h);
-        frame.addColorStop(0.0f, "#50585c");
-        frame.addColorStop(0.08f, "#2b3033");
-        frame.addColorStop(0.38f, "#383e42");
-        frame.addColorStop(0.7f, "#1d2124");
-        frame.addColorStop(1.0f, "#080a0b");
-        fillRoundGrad(c, r, radius, frame);
-    }
-    c.restore();
-
-    // A subtle specular bevel on the metal casing.
-    strokeRound(c, r, radius, lightFrame ? "rgba(255, 255, 255, 0.78)" : "rgba(205, 216, 220, 0.24)", 1.1f * s);
-    Rect lip{r.x + 0.75f * s, r.y + 0.75f * s, r.w - 1.5f * s, r.h - 1.5f * s};
-    strokeRound(c, lip, std::max(1.0f, radius - 0.75f * s), "rgba(0, 0, 0, 0.38)", 1.0f * s);
-
-    if (lightFrame) {
-        // Short brushed strands in the rim; never a stretched bitmap over the face.
-        c.save();
-        roundedPath(c, r, radius);
-        c.clip();
-        for (int i = 0; i < 18; ++i) {
-            const float yy = r.y + rim * 0.25f + float(i) * (rim * 0.45f);
-            if (yy > r.y + r.h - 2.0f * s) break;
-            drawLine(c, r.x + 4.0f * s, yy, r.x + r.w - 4.0f * s, yy,
-                     rgba(255, 255, 255, (i % 3 == 0) ? 0.055f : 0.028f), 0.7f);
-        }
-        c.restore();
-    }
-
-    Rect face = r;
-    inset(face, rim);
-    c.save();
-    c.setShadowColor("rgba(0, 0, 0, 0.6)");
-    c.setShadowBlur(7.0f * s);
+    c.setShadowColor("rgba(0, 0, 0, 0.16)");
+    c.setShadowBlur(6.0f * s);
     c.setShadowOffset(0.0f, 2.0f * s);
-    CanvasGradient glass = c.createLinearGradient(0.0f, face.y, 0.0f, face.y + face.h);
-    glass.addColorStop(0.0f, "#1b2024");
-    glass.addColorStop(0.14f, "#121619");
-    glass.addColorStop(0.58f, "#0b0e10");
-    glass.addColorStop(1.0f, "#060708");
-    fillRoundGrad(c, face, std::max(1.0f, radius - rim), glass);
+    fillRound(c, r, radius, lightFrame ? "rgba(5, 9, 11, 0.26)" : "rgba(5, 9, 11, 0.32)");
     c.restore();
-    // Soft top reflection/accent on the glass.
-    Rect topLine{face.x + 2.0f * s, face.y + 1.2f * s, face.w - 4.0f * s, 1.0f * s};
-    fillRound(c, topLine, 0.5f * s, "rgba(255, 255, 255, 0.15)");
-    strokeRound(c, face, std::max(1.0f, radius - rim), "rgba(0, 0, 0, 0.56)", 1.2f * s);
-
-    if (screws) {
-        const float rr = std::max(1.8f, 2.1f * s);
-        const float d = rim * 0.5f + rr;
-        drawScrew(c, r.x + d, r.y + d, rr);
-        drawScrew(c, r.x + r.w - d, r.y + d, rr);
-        drawScrew(c, r.x + d, r.y + r.h - d, rr);
-        drawScrew(c, r.x + r.w - d, r.y + r.h - d, rr);
-    }
+    strokeRound(c, r, radius, lightFrame ? "rgba(255, 255, 255, 0.15)" : "rgba(255, 255, 255, 0.08)",
+                1.0f * s);
 }
 
 void drawGlassWindow(Canvas2D& c, const Rect& r, float radius, float s, bool aluminumBezel = true) {
-    // Recessed black glass: a dark gasket, a thin metal lip, then the tube bay.
+    // Recessed readout glass without a chunky metal bezel.
+    (void)aluminumBezel;
     c.save();
-    c.setShadowColor("rgba(0, 0, 0, 0.62)");
-    c.setShadowBlur(8.0f * s);
-    c.setShadowOffset(0.0f, 3.0f * s);
-    fillRound(c, r, radius, aluminumBezel ? "#9a9d9c" : "#1a1e20");
+    c.setShadowColor("rgba(0, 0, 0, 0.18)");
+    c.setShadowBlur(4.0f * s);
+    c.setShadowOffset(0.0f, 1.5f * s);
+    fillRound(c, r, radius, "rgba(2, 5, 7, 0.44)");
     c.restore();
-    Rect inner = r;
-    inset(inner, std::max(1.0f, 2.0f * s));
-    CanvasGradient glass = c.createRadialGradient(inner.x + inner.w * 0.46f, inner.y - inner.h * 0.2f,
-                                                  8.0f * s, inner.x + inner.w * 0.5f, inner.y + inner.h * 0.58f,
-                                                  inner.w * 0.72f);
-    glass.addColorStop(0.0f, "#1e2529");
-    glass.addColorStop(0.35f, "#0e1215");
-    glass.addColorStop(1.0f, "#040506");
-    fillRoundGrad(c, inner, std::max(1.0f, radius - 2.0f * s), glass);
-    strokeRound(c, inner, std::max(1.0f, radius - 2.0f * s), "rgba(0, 0, 0, 0.85)", 1.0f * s);
-    Rect top{inner.x + 2.0f * s, inner.y + 1.4f * s, inner.w - 4.0f * s, 1.1f * s};
-    fillRound(c, top, 0.55f * s, "rgba(255, 255, 255, 0.13)");
+    strokeRound(c, r, radius, "rgba(255, 255, 255, 0.14)", 1.0f * s);
 }
 
 void drawButtonFace(Canvas2D& c, const Rect& r, float radius, bool active, bool hover, bool pressed,
@@ -852,8 +785,10 @@ void drawButtonFace(Canvas2D& c, const Rect& r, float radius, bool active, bool 
 }
 
 void drawBottomLip(Canvas2D& c, const Rect& r, float radius, float s) {
-    drawLine(c, r.x + radius, r.y + r.h + 1.0f * s, r.x + r.w - radius, r.y + r.h + 1.0f * s,
-             "rgba(0, 0, 0, 0.55)", 2.0f * s);
+    (void)c;
+    (void)r;
+    (void)radius;
+    (void)s;
 }
 
 // ---------------------------------------------------------------------------
@@ -1176,8 +1111,11 @@ void Hud::Impl::draw(const HudFrame& f) {
     if (compact) {
         scale = clampf(float(cssW) / 390.0f, 0.72f, 1.35f);
         if (cssH < 620) scale *= clampf(float(cssH) / 620.0f, 0.68f, 1.0f);
+        scale *= 0.88f;
     } else {
-        scale = clampf(std::min(float(cssW) / 1440.0f, float(cssH) / 900.0f), 0.55f, 1.35f);
+        // The HUD is deliberately small: keep the scene as the subject rather
+        // than filling the screen with instrument chrome.
+        scale = clampf(std::min(float(cssW) / 1900.0f, float(cssH) / 1180.0f), 0.50f, 1.0f);
     }
 
     if (f.booting) {
@@ -1212,37 +1150,38 @@ void Hud::Impl::draw(const HudFrame& f) {
 void Hud::Impl::drawChrome(const HudFrame& f) {
     const float s = scale;
     const bool compactMode = compact;
-    const float pad = (compactMode ? 10.0f : 28.0f) * s;
-    const float top = (compactMode ? 10.0f : 22.0f) * s;
+    const float pad = (compactMode ? 8.0f : 16.0f) * s;
+    const float top = (compactMode ? 8.0f : 14.0f) * s;
     const bool flightish = f.flightMode || f.orbitControlMode;
     if (!flightish) {
-        const Rect brand{pad, top, (compactMode ? 146.0f : 300.0f) * s, (compactMode ? 42.0f : 62.0f) * s};
+        const Rect brand{pad, top, (compactMode ? 130.0f : 210.0f) * s, (compactMode ? 34.0f : 44.0f) * s};
         drawBrand(f, brand);
     }
-    const float rackW = flightish ? ((compactMode ? 130.0f : 248.0f) * s)
-                                  : (compactMode ? 186.0f : 580.0f) * s;
-    const Rect rack{cssW - pad - rackW, top, rackW, (compactMode ? 42.0f : 62.0f) * s};
+    const float rackW = flightish ? ((compactMode ? 105.0f : 150.0f) * s)
+                                  : (compactMode ? 186.0f : 450.0f) * s;
+    const float rackH = flightish ? (compactMode ? 34.0f : 34.0f) * s
+                                  : (compactMode ? 34.0f : 52.0f) * s;
+    const Rect rack{cssW - pad - rackW, top, rackW, rackH};
     drawRack(f, rack, flightish || compactMode);
 }
 
 void Hud::Impl::drawBrand(const HudFrame& f, Rect r) {
     const float s = scale;
-    glassPanel(*canvas, r, 8.0f * s, false, 4.0f * s, s, false);
-    drawBottomLip(*canvas, r, 8.0f * s, s);
-    const float markR = (compact ? 14.0f : 21.0f) * s;
-    drawBrandMark(*canvas, r.x + markR + 14.0f * s, r.y + r.h * 0.5f, markR, s);
-    const float tx = r.x + (compact ? 36.0f : 60.0f) * s;
-    const float namePx = (compact ? 14.0f : 23.0f) * s;
+    glassPanel(*canvas, r, 6.0f * s, false, 2.0f * s, s, false);
+    const float markR = (compact ? 10.0f : 14.0f) * s;
+    drawBrandMark(*canvas, r.x + markR + 9.0f * s, r.y + r.h * 0.5f, markR, s);
+    const float tx = r.x + (compact ? 26.0f : 38.0f) * s;
+    const float namePx = (compact ? 11.5f : 16.5f) * s;
     drawText(*canvas, "LONG ASCENT", tx, r.y + r.h * 0.46f, "Barlow Condensed", namePx, 700,
              "#f0eadf", "left", "middle", 1.0f * s);
     if (!compact) {
         const bool orbit = f.sceneId == "orbit";
         drawText(*canvas, orbit ? "ROCKET POD \xC2\xB7 EARTH ORBIT" : "MERIDIAN LAUNCH COMPLEX",
-                 tx, r.y + r.h * 0.76f, "IBM Plex Mono", 6.6f * s, 500, "rgba(205, 198, 183, 0.72)",
-                 "left", "middle", 0.9f * s);
+                 tx, r.y + r.h * 0.74f, "IBM Plex Mono", 5.4f * s, 500, "rgba(205, 198, 183, 0.68)",
+                 "left", "middle", 0.7f * s);
     } else {
         // Compact mode keeps a tiny live indicator beside the name.
-        drawCircle(*canvas, r.x + r.w - 13.0f * s, r.y + r.h * 0.53f, 2.2f * s,
+        drawCircle(*canvas, r.x + r.w - 9.0f * s, r.y + r.h * 0.53f, 1.8f * s,
                    f.paused ? "#ffb04a" : "#7df09a");
     }
     addBlock(r);
@@ -1250,11 +1189,40 @@ void Hud::Impl::drawBrand(const HudFrame& f, Rect r) {
 
 void Hud::Impl::drawRack(const HudFrame& f, Rect r, bool compactRack) {
     const float s = scale;
-    glassPanel(*canvas, r, 8.0f * s, false, 4.5f * s, s, false);
-    drawBottomLip(*canvas, r, 8.0f * s, s);
-    addBlock(r);
     Canvas2D& c = *canvas;
     const bool flightish = f.flightMode || f.orbitControlMode;
+    if (flightish && !compact) {
+        // Flight chrome is only a live signal and three small icon keys.
+        fillRound(c, r, 7.0f * s, "rgba(5, 9, 11, 0.26)");
+        strokeRound(c, r, 7.0f * s, "rgba(255, 255, 255, 0.09)", 0.9f * s);
+        addBlock(r);
+        const float pad = 8.0f * s;
+        const float cy = r.y + r.h * 0.5f;
+        const float keyH = r.h - 8.0f * s;
+        const float keyGap = 4.0f * s;
+        const float live = !f.paused;
+        drawCircle(c, r.x + pad + 3.0f * s, cy, 2.0f * s,
+                   f.paused ? "#ffb04a" : (f.orbitControlMode ? "#87ccfa" : "#ff9a45"));
+        drawText(c, f.paused ? "HELD" : upper(f.statusLabel), r.x + pad + 9.0f * s, cy,
+                 "Barlow Condensed", 9.5f * s, 600,
+                 live ? "#eee7d9" : "#ffb45f", "left", "middle", 0.5f * s);
+        const HudAction actions[3] = {HudAction::Pause, HudAction::Fullscreen, HudAction::HideHud};
+        const float x0 = r.x + r.w - pad - (3.0f * keyH + 2.0f * keyGap);
+        for (int i = 0; i < 3; ++i) {
+            Rect kr{x0 + float(i) * (keyH + keyGap), r.y + 4.0f * s, keyH, keyH};
+            const bool hover = isHover(actions[i], -1);
+            const bool pressed = isPressed(actions[i], -1);
+            drawButtonFace(c, kr, 3.0f * s, false, hover, pressed, false, s);
+            const float cx = kr.x + kr.w * 0.5f;
+            if (actions[i] == HudAction::Pause) drawPauseIcon(c, cx, cy, 7.0f * s, f.paused, "#2b261d");
+            else if (actions[i] == HudAction::Fullscreen) drawFullscreenIcon(c, cx, cy, 8.0f * s, "#2b261d");
+            else drawEyeIcon(c, cx, cy, 8.0f * s, "#2b261d");
+            addButton(kr, actions[i]);
+        }
+        return;
+    }
+    glassPanel(c, r, 8.0f * s, false, 2.0f * s, s, false);
+    addBlock(r);
     (void)compactRack;
 
     if (compact) {
@@ -1307,18 +1275,17 @@ void Hud::Impl::drawRack(const HudFrame& f, Rect r, bool compactRack) {
         return;
     }
 
-    // Full rack layout. Each group has an engraved caption and one physical
-    // control. The icon bank is in a dark recessed strip.
-    const float pad = 10.0f * s;
-    const float gap = 10.0f * s;
-    const float labelY = r.y + 18.0f * s;
-    const float controlY = r.y + 23.0f * s;
-    const float controlH = r.h - 32.0f * s;
-    const float labelPx = 6.8f * s;
+    // Full rack layout. Each group has a tiny caption and one physical control.
+    const float pad = 8.0f * s;
+    const float gap = 6.0f * s;
+    const float labelY = r.y + 13.0f * s;
+    const float controlY = r.y + 19.0f * s;
+    const float controlH = r.h - 27.0f * s;
+    const float labelPx = 5.8f * s;
     const std::string labelColor = "rgba(197, 190, 176, 0.72)";
 
     float x = r.x + pad;
-    const float sceneW = 106.0f * s;
+    const float sceneW = 86.0f * s;
     if (!flightish) {
         drawText(c, "SCENE", x, labelY, "IBM Plex Mono", labelPx, 500, labelColor, "left", "alphabetic", 1.0f * s);
         const float keyW = (sceneW - 4.0f * s) * 0.5f;
@@ -1328,10 +1295,10 @@ void Hud::Impl::drawRack(const HudFrame& f, Rect r, bool compactRack) {
             const HudAction action = i == 0 ? HudAction::SceneMeridian : HudAction::SceneOrbit;
             const bool hover = isHover(action, -1);
             const bool pressed = isPressed(action, -1);
-            drawButtonFace(c, kr, 4.0f * s, active, hover, pressed, false, s);
+            drawButtonFace(c, kr, 3.0f * s, active, hover, pressed, false, s);
             drawText(c, i == 0 ? "MERIDIAN" : "ORBIT", kr.x + kr.w * 0.5f, kr.y + kr.h * 0.52f,
-                     "Barlow Condensed", 9.4f * s, 600, active ? "#381602" : "#29241b",
-                     "center", "middle", 0.6f * s);
+                     "Barlow Condensed", 8.2f * s, 600, active ? "#381602" : "#29241b",
+                     "center", "middle", 0.4f * s);
             addButton(kr, action);
         }
         x += sceneW + gap;
@@ -1339,47 +1306,45 @@ void Hud::Impl::drawRack(const HudFrame& f, Rect r, bool compactRack) {
 
     {
         // Signal / status window.
-        const float statusW = 110.0f * s;
+        const float statusW = 86.0f * s;
         drawText(c, "SIGNAL", x, labelY, "IBM Plex Mono", labelPx, 500, labelColor, "left", "alphabetic", 1.0f * s);
         Rect sr{x, controlY, statusW, controlH};
-        drawGlassWindow(c, sr, 4.0f * s, s, false);
         const bool live = !f.paused;
-        drawTuningEye(c, sr.x + 17.0f * s, sr.y + sr.h * 0.5f, 10.0f * s, live, live);
-        drawText(c, f.paused ? "HELD" : upper(f.statusLabel), sr.x + 34.0f * s, sr.y + sr.h * 0.5f,
-                 "Barlow Condensed", 13.0f * s, 600, live ? "#e9e2d4" : "#ffb45f",
-                 "left", "middle", 1.0f * s);
+        drawTuningEye(c, sr.x + 11.0f * s, sr.y + sr.h * 0.5f, 8.0f * s, live, live);
+        drawText(c, f.paused ? "HELD" : upper(f.statusLabel), sr.x + 23.0f * s, sr.y + sr.h * 0.5f,
+                 "Barlow Condensed", 11.0f * s, 600, live ? "#e9e2d4" : "#ffb45f",
+                 "left", "middle", 0.6f * s);
         x += statusW + gap;
     }
     if (!flightish) {
         // Drift toggle.
-        const float driftW = 74.0f * s;
+        const float driftW = 62.0f * s;
         drawText(c, "DRIFT", x, labelY, "IBM Plex Mono", labelPx, 500, labelColor, "left", "alphabetic", 1.0f * s);
         Rect tr{x, controlY, driftW, controlH};
-        drawGlassWindow(c, tr, 4.0f * s, s, false);
-        const float slotW = 34.0f * s;
-        const float slotH = 15.0f * s;
-        const float sx = tr.x + 8.0f * s;
+        const float slotW = 26.0f * s;
+        const float slotH = 12.0f * s;
+        const float sx = tr.x + 4.0f * s;
         const float sy = tr.y + (tr.h - slotH) * 0.5f;
         fillRound(c, Rect{sx, sy, slotW, slotH}, slotH * 0.5f, "rgba(0, 0, 0, 0.78)");
         strokeRound(c, Rect{sx, sy, slotW, slotH}, slotH * 0.5f, "rgba(255, 255, 255, 0.16)", 0.8f * s);
-        const float lx = f.autoCamera ? sx + slotW - 3.0f * s : sx + 3.0f * s;
+        const float lx = f.autoCamera ? sx + slotW - 2.5f * s : sx + 2.5f * s;
         c.save();
         c.setShadowColor("rgba(0, 0, 0, 0.55)");
         c.setShadowBlur(4.0f * s);
         c.setShadowOffset(0.0f, 1.5f * s);
-        drawCircle(c, lx, sy + slotH * 0.5f, 9.0f * s, "#f3eee4");
+        drawCircle(c, lx, sy + slotH * 0.5f, 7.0f * s, "#f3eee4");
         c.restore();
-        drawCircle(c, lx, sy + slotH * 0.5f, 4.0f * s, f.autoCamera ? "#ff9a3e" : "#39342b");
-        drawText(c, f.autoCamera ? "ON" : "OFF", tr.x + 48.0f * s, tr.y + tr.h * 0.52f,
-                 "IBM Plex Mono", 7.0f * s, 500, "rgba(219, 211, 195, 0.78)", "left", "middle");
+        drawCircle(c, lx, sy + slotH * 0.5f, 3.0f * s, f.autoCamera ? "#ff9a3e" : "#39342b");
+        drawText(c, f.autoCamera ? "ON" : "OFF", tr.x + 37.0f * s, tr.y + tr.h * 0.52f,
+                 "IBM Plex Mono", 5.8f * s, 500, "rgba(219, 211, 195, 0.78)", "left", "middle");
         addButton(tr, HudAction::Auto);
         x += driftW + gap;
 
         // Graphics knob.
-        const float qualityW = 100.0f * s;
+        const float qualityW = 82.0f * s;
         drawText(c, "GRAPHICS", x, labelY, "IBM Plex Mono", labelPx, 500, labelColor, "left", "alphabetic", 1.0f * s);
-        const float kr = 14.0f * s;
-        const float kx = x + kr + 8.0f * s;
+        const float kr = 11.0f * s;
+        const float kx = x + kr + 6.0f * s;
         const float ky = controlY + controlH * 0.5f;
         const int order = f.qualityLabel == "High" ? 0 : (f.qualityLabel == "Balanced" ? 1 :
                            (f.qualityLabel == "Performance" ? 2 : 3));
@@ -1407,33 +1372,27 @@ void Hud::Impl::drawRack(const HudFrame& f, Rect r, bool compactRack) {
         c.rotate(angle);
         drawLine(c, 0.0f, -kr * 0.72f, 0.0f, -kr * 0.15f, "#2d2922", 2.0f * s);
         c.restore();
-        drawText(c, upper(f.qualityLabel), x + 2.0f * kr + 12.0f * s, ky, "Barlow Condensed", 11.5f * s, 600,
-                 "#eee7d9", "left", "middle", 0.8f * s);
+        drawText(c, upper(f.qualityLabel), x + 2.0f * kr + 9.0f * s, ky, "Barlow Condensed", 10.0f * s, 600,
+                 "#eee7d9", "left", "middle", 0.5f * s);
         addButton(Rect{x, controlY, qualityW, controlH}, HudAction::Quality);
         x += qualityW + gap;
     }
 
     // Pause / fullscreen / hide key bank.
-    const float keyGap = 6.0f * s;
-    const float keyW = 30.0f * s;
-    {
-        const float bankW = 3.0f * keyW + 2.0f * keyGap;
-        Rect bank{x, controlY - 3.0f * s, bankW, controlH + 6.0f * s};
-        fillRound(c, bank, 5.0f * s, "rgba(0, 0, 0, 0.34)");
-        strokeRound(c, bank, 5.0f * s, "rgba(255, 255, 255, 0.10)", 0.8f * s);
-    }
+    const float keyGap = 5.0f * s;
+    const float keyW = 26.0f * s;
     const HudAction actions[3] = {HudAction::Pause, HudAction::Fullscreen, HudAction::HideHud};
     const char* captions[3] = {"HOLD", "FULL", "HIDE"};
     for (int i = 0; i < 3; ++i) {
         Rect kr{x + i * (keyW + keyGap), controlY, keyW, controlH};
         const bool hover = isHover(actions[i], -1);
         const bool pressed = isPressed(actions[i], -1);
-        drawButtonFace(c, kr, 4.0f * s, false, hover, pressed, false, s);
+        drawButtonFace(c, kr, 3.0f * s, false, hover, pressed, false, s);
         const float cx = kr.x + kr.w * 0.5f;
         const float cy = kr.y + kr.h * 0.5f;
-        if (actions[i] == HudAction::Pause) drawPauseIcon(c, cx, cy, 10.0f * s, f.paused, "#2b261d");
-        else if (actions[i] == HudAction::Fullscreen) drawFullscreenIcon(c, cx, cy, 11.0f * s, "#2b261d");
-        else drawEyeIcon(c, cx, cy, 11.0f * s, "#2b261d");
+        if (actions[i] == HudAction::Pause) drawPauseIcon(c, cx, cy, 8.0f * s, f.paused, "#2b261d");
+        else if (actions[i] == HudAction::Fullscreen) drawFullscreenIcon(c, cx, cy, 9.0f * s, "#2b261d");
+        else drawEyeIcon(c, cx, cy, 9.0f * s, "#2b261d");
         addButton(kr, actions[i]);
     }
     (void)captions;
@@ -1443,107 +1402,106 @@ void Hud::Impl::drawExplore(const HudFrame& f) {
     if (!f.currentPreset) return;
     const float s = scale;
     Canvas2D& c = *canvas;
-    const float pad = (compact ? 10.0f : 28.0f) * s;
-    const float top = (compact ? 10.0f : 22.0f) * s;
+    const float pad = (compact ? 8.0f : 16.0f) * s;
+    const float top = (compact ? 8.0f : 14.0f) * s;
     const bool orbit = f.sceneId == "orbit";
-    const float rim = (compact ? 5.0f : 7.0f) * s;
-    const float innerPad = (compact ? 12.0f : 16.0f) * s;
-    const Rect card{pad, top + (compact ? 54.0f : 78.0f) * s,
-                    (compact ? float(cssW) - pad * 2.0f : 458.0f * s), 10.0f * s};
+    const float rim = 2.0f * s;
+    const float innerPad = (compact ? 8.0f : 10.0f) * s;
+    const Rect card{pad, top + (compact ? 40.0f : 50.0f) * s,
+                    (compact ? float(cssW) - pad * 2.0f : 360.0f * s), 10.0f * s};
 
     // Compute the height from the wrapped copy so both explore plates breathe.
     const float availableW = card.w - rim * 2.0f - innerPad * 2.0f;
     const std::string title = upper(f.currentPreset->title);
-    const float titlePx = (compact ? 33.0f : 47.0f) * s;
-    const float subPx = (compact ? 11.2f : 13.4f) * s;
-    const float tunerH = (compact ? 104.0f : 136.0f) * s;
-    const float buttonH = (compact ? 56.0f : 64.0f) * s;
+    const float titlePx = (compact ? 26.0f : 32.0f) * s;
+    const float subPx = (compact ? 9.5f : 10.5f) * s;
+    const float tunerH = (compact ? 78.0f : 84.0f) * s;
+    const float buttonH = (compact ? 40.0f : 44.0f) * s;
     const bool hasCredit = orbit && !f.currentPreset->subtitle.empty();
     const std::vector<std::string> subLines = wrapText(c, f.currentPreset->subtitle, "Barlow", subPx, 500,
                                                        availableW, 2);
     const std::vector<std::string> creditLines = hasCredit
         ? wrapText(c, "Earth imagery: NASA Blue Marble & Black Marble \xC2\xB7 clouds: Solar System Scope (CC BY 4.0)",
-                   "IBM Plex Mono", (compact ? 5.7f : 6.6f) * s, 500, availableW, 2)
+                   "IBM Plex Mono", (compact ? 4.8f : 5.2f) * s, 500, availableW, 2)
         : std::vector<std::string>();
 
     const float lineHSub = subPx * 1.32f;
-    const float creditPx = (compact ? 5.7f : 6.6f) * s;
+    const float creditPx = (compact ? 4.8f : 5.2f) * s;
     const float lineHCredit = creditPx * 1.35f;
     const float titleH = titlePx * 1.04f;
-    const float titleGap = (compact ? 7.0f : 10.0f) * s;
-    const float buttonGap = (compact ? 12.0f : 16.0f) * s;
-    const float creditGap = (compact ? 8.0f : 10.0f) * s;
-    const float cardH = rim * 2.0f + innerPad * 2.0f + tunerH + (compact ? 12.0f : 17.0f) * s +
+    const float titleGap = (compact ? 5.0f : 7.0f) * s;
+    const float buttonGap = (compact ? 8.0f : 10.0f) * s;
+    const float creditGap = (compact ? 5.0f : 6.0f) * s;
+    const float cardH = rim * 2.0f + innerPad * 2.0f + tunerH + (compact ? 10.0f : 12.0f) * s +
                         titleH + titleGap + subLines.size() * lineHSub +
                         (creditLines.empty() ? 0.0f : creditGap + creditLines.size() * lineHCredit) +
                         buttonGap + buttonH + (compact ? 2.0f : 2.0f) * s;
     Rect body = card;
     body.h = cardH;
 
-    glassPanel(c, body, (compact ? 10.0f : 14.0f) * s, true, rim, s, true);
+    glassPanel(c, body, 8.0f * s, true, rim, s, false);
     addBlock(body);
-    drawBottomLip(c, body, (compact ? 10.0f : 14.0f) * s, s);
 
     float y = body.y + rim + innerPad;
     Rect tuner{body.x + rim + innerPad, y, body.w - rim * 2.0f - innerPad * 2.0f, tunerH};
-    drawGlassWindow(c, tuner, 5.0f * s, s, true);
+    drawGlassWindow(c, tuner, 4.0f * s, s, false);
     addBlock(tuner);
     // Kicker row.
-    const float kickerX = tuner.x + 12.0f * s;
-    const float kickerY = tuner.y + (compact ? 15.0f : 17.0f) * s;
-    drawLine(c, kickerX, kickerY, kickerX + (compact ? 15.0f : 21.0f) * s, kickerY, "#ff8f3f", 2.0f * s);
-    const float kickerPx = (compact ? 6.3f : 8.0f) * s;
-    const float badgeTextPx = (compact ? 5.9f : 7.2f) * s;
-    const float badgeW = compact ? 0.0f : std::min(150.0f * s,
-        textWidth(c, upper(f.currentPreset->badge), "IBM Plex Mono", badgeTextPx, 500, 0.07f * badgeTextPx) + 28.0f * s);
+    const float kickerX = tuner.x + 8.0f * s;
+    const float kickerY = tuner.y + (compact ? 9.0f : 10.0f) * s;
+    drawLine(c, kickerX, kickerY, kickerX + (compact ? 11.0f : 14.0f) * s, kickerY, "#ff8f3f", 1.4f * s);
+    const float kickerPx = (compact ? 5.0f : 5.8f) * s;
+    const float badgeTextPx = (compact ? 4.8f : 5.2f) * s;
+    const float badgeW = compact ? 0.0f : std::min(120.0f * s,
+        textWidth(c, upper(f.currentPreset->badge), "IBM Plex Mono", badgeTextPx, 500, 0.05f * badgeTextPx) + 16.0f * s);
     const bool showBadge = !compact;
-    const float kickerMax = tuner.w - 24.0f * s - (showBadge ? badgeW + 12.0f * s : 0.0f);
+    const float kickerMax = tuner.w - 18.0f * s - (showBadge ? badgeW + 8.0f * s : 0.0f);
     const std::string kicker = fitText(c, upper(f.currentPreset->kicker), "IBM Plex Mono", kickerPx, 500,
                                       kickerMax, 0.1f * kickerPx);
-    drawText(c, kicker, kickerX + 12.0f * s, kickerY + 0.2f * s, "IBM Plex Mono", kickerPx, 500,
-             "#c1b9a9", "left", "middle", 0.1f * kickerPx);
+    drawText(c, kicker, kickerX + 8.0f * s, kickerY + 0.2f * s, "IBM Plex Mono", kickerPx, 500,
+             "#c1b9a9", "left", "middle", 0.08f * kickerPx);
     if (showBadge) {
-        Rect badge{tuner.x + tuner.w - badgeW - 11.0f * s, tuner.y + 8.0f * s, badgeW, 18.0f * s};
-        drawButtonFace(c, badge, 2.0f * s, true, false, false, orbit, s);
-        drawCircle(c, badge.x + 8.0f * s, badge.y + badge.h * 0.5f, 2.0f * s, "rgba(27, 14, 3, 0.8)");
-        drawText(c, upper(f.currentPreset->badge), badge.x + 14.0f * s, badge.y + badge.h * 0.52f,
-                 "IBM Plex Mono", badgeTextPx, 500, "#251505", "left", "middle", 0.07f * badgeTextPx);
+        Rect badge{tuner.x + tuner.w - badgeW - 7.0f * s, tuner.y + 5.0f * s, badgeW, 14.0f * s};
+        drawButtonFace(c, badge, 1.5f * s, true, false, false, orbit, s);
+        drawCircle(c, badge.x + 6.0f * s, badge.y + badge.h * 0.5f, 1.5f * s, "rgba(27, 14, 3, 0.8)");
+        drawText(c, upper(f.currentPreset->badge), badge.x + 11.0f * s, badge.y + badge.h * 0.52f,
+                 "IBM Plex Mono", badgeTextPx, 500, "#251505", "left", "middle", 0.05f * badgeTextPx);
     }
     // Main readout label/meta.
-    const float tubeW = (compact ? 20.0f : 27.0f) * s;
-    const float tubeH = (compact ? 36.0f : 46.0f) * s;
-    const float tubeY = tuner.y + (compact ? 34.0f : 45.0f) * s;
-    const float metaX = tuner.x + 12.0f * s;
+    const float tubeW = (compact ? 14.0f : 16.0f) * s;
+    const float tubeH = (compact ? 22.0f : 26.0f) * s;
+    const float tubeY = tuner.y + (compact ? 22.0f : 24.0f) * s;
+    const float metaX = tuner.x + 8.0f * s;
     drawText(c, orbit ? "ORBIT CLOCK" : "RANGE CLOCK", metaX, tubeY + tubeH * 0.28f,
-             "IBM Plex Mono", (compact ? 5.9f : 7.0f) * s, 500, "#c5bdac", "left", "middle", 0.12f * (compact ? 5.9f : 7.0f) * s);
-    drawText(c, "SER. 07", metaX, tubeY + tubeH * 0.68f, "IBM Plex Mono", (compact ? 5.3f : 6.2f) * s, 500,
-             "rgba(151, 143, 128, 0.74)", "left", "middle", 0.06f * (compact ? 5.3f : 6.2f) * s);
-    drawText(c, "NEON \xC2\xB7 180 V", metaX, tubeY + tubeH * 0.90f, "IBM Plex Mono", (compact ? 5.3f : 6.2f) * s, 500,
-             "rgba(151, 143, 128, 0.58)", "left", "middle", 0.06f * (compact ? 5.3f : 6.2f) * s);
+             "IBM Plex Mono", (compact ? 4.8f : 5.4f) * s, 500, "#c5bdac", "left", "middle", 0.08f * (compact ? 4.8f : 5.4f) * s);
+    drawText(c, "SER. 07", metaX, tubeY + tubeH * 0.68f, "IBM Plex Mono", (compact ? 4.4f : 4.8f) * s, 500,
+             "rgba(151, 143, 128, 0.74)", "left", "middle", 0.04f * (compact ? 4.4f : 4.8f) * s);
+    drawText(c, "NEON \xC2\xB7 180 V", metaX, tubeY + tubeH * 0.90f, "IBM Plex Mono", (compact ? 4.4f : 4.8f) * s, 500,
+             "rgba(151, 143, 128, 0.58)", "left", "middle", 0.04f * (compact ? 4.4f : 4.8f) * s);
     if (!compact) {
-        drawText(c, "RANGE", tuner.x + tuner.w * 0.50f, tubeY + tubeH * 0.28f, "IBM Plex Mono", 5.8f * s, 500,
+        drawText(c, "RANGE", tuner.x + tuner.w * 0.50f, tubeY + tubeH * 0.28f, "IBM Plex Mono", 4.8f * s, 500,
                  "rgba(151, 143, 128, 0.5)", "left", "middle");
     }
     const std::string range = "T+" + formatClock(double(f.sceneTime));
-    drawNixieBank(c, tuner.x + tuner.w - 13.0f * s, tubeY, tubeW, tubeH, range, 4, true, s, "T+");
+    drawNixieBank(c, tuner.x + tuner.w - 9.0f * s, tubeY, tubeW, tubeH, range, 4, true, s, "T+");
     // Instrument scale under the tubes.
-    const float scaleY = tuner.y + tuner.h - (compact ? 14.0f : 17.0f) * s;
-    const float scaleX0 = tuner.x + 12.0f * s;
-    const float scaleX1 = tuner.x + tuner.w - 12.0f * s;
+    const float scaleY = tuner.y + tuner.h - (compact ? 11.0f : 12.0f) * s;
+    const float scaleX0 = tuner.x + 8.0f * s;
+    const float scaleX1 = tuner.x + tuner.w - 8.0f * s;
     drawLine(c, scaleX0, scaleY, scaleX1, scaleY, "rgba(211, 202, 184, 0.16)", 0.8f * s);
     for (int i = 0; i <= 12; ++i) {
         const float sx = scaleX0 + (scaleX1 - scaleX0) * float(i) / 12.0f;
-        const float tickH = (i % 3 == 0 ? 5.0f : 2.6f) * s;
+        const float tickH = (i % 3 == 0 ? 3.4f : 1.8f) * s;
         drawLine(c, sx, scaleY, sx, scaleY - tickH, "rgba(211, 202, 184, 0.44)", 0.8f * s);
     }
     const char* scaleLabels[5] = {"00", "15", "30", "45", "60"};
     for (int i = 0; i < 5; ++i) {
-        drawText(c, scaleLabels[i], scaleX0 + (scaleX1 - scaleX0) * float(i) / 4.0f, scaleY + 8.0f * s,
-                 "IBM Plex Mono", (compact ? 5.1f : 6.0f) * s, 500, "rgba(161, 152, 136, 0.8)",
+        drawText(c, scaleLabels[i], scaleX0 + (scaleX1 - scaleX0) * float(i) / 4.0f, scaleY + 6.0f * s,
+                 "IBM Plex Mono", (compact ? 4.4f : 4.8f) * s, 500, "rgba(161, 152, 136, 0.8)",
                  "center", "middle");
     }
 
-    y += tunerH + (compact ? 12.0f : 17.0f) * s;
+    y += tunerH + (compact ? 10.0f : 12.0f) * s;
     // Headline.
     drawText(c, title, body.x + rim + innerPad, y + titlePx * 0.06f, "Barlow Condensed", titlePx, 600,
              "#f1ebdf", "left", "top", -0.3f * s);
@@ -1568,24 +1526,20 @@ void Hud::Impl::drawExplore(const HudFrame& f) {
                 availableW, buttonH};
     const bool hover = isHover(orbit ? HudAction::OrbitPilot : HudAction::Launch, -1);
     const bool pressed = isPressed(orbit ? HudAction::OrbitPilot : HudAction::Launch, -1);
-    // Black gasket + metal bezel.
-    Rect bezel{button.x, button.y, button.w, button.h};
-    fillRound(c, bezel, 5.0f * s, "rgba(6, 7, 8, 0.96)");
-    strokeRound(c, bezel, 5.0f * s, "rgba(255, 255, 255, 0.16)", 1.0f * s);
-    Rect key{button.x + 4.0f * s, button.y + 4.0f * s, button.w - 8.0f * s, button.h - 8.0f * s};
+    Rect key{button.x + 2.0f * s, button.y + 2.0f * s, button.w - 4.0f * s, button.h - 4.0f * s};
     drawButtonFace(c, key, 3.0f * s, true, hover, pressed, orbit, s);
     const std::string label = orbit ? "PILOT RP-01" : "LAUNCH LONG ASCENT 07";
     const std::string sub = orbit ? "ORBITAL CONTROL \xC2\xB7 TAKE THE STICK" : "MANUAL FLIGHT \xC2\xB7 SPACE TO IGNITE";
-    const float cx = key.x + 34.0f * s;
-    drawCircle(c, cx, key.y + key.h * 0.5f, 17.0f * s, "rgba(45, 20, 3, 0.18)");
-    if (orbit) drawOrbitIcon(c, cx, key.y + key.h * 0.5f, 27.0f * s, "rgba(9, 28, 42, 0.82)");
-    else drawRocketIcon(c, cx, key.y + key.h * 0.5f, 27.0f * s, "rgba(45, 20, 3, 0.86)");
-    drawText(c, label, key.x + 60.0f * s, key.y + key.h * 0.44f, "Barlow Condensed", (compact ? 15.5f : 18.0f) * s, 600,
-             orbit ? "#071a29" : "#261303", "left", "middle", 0.8f * s);
-    drawText(c, sub, key.x + 60.0f * s, key.y + key.h * 0.75f, "IBM Plex Mono", (compact ? 5.3f : 6.3f) * s, 500,
-             orbit ? "rgba(12, 44, 64, 0.72)" : "rgba(64, 28, 4, 0.68)", "left", "middle", 0.03f * 6.0f * s);
-    drawText(c, "\xE2\x86\x92", key.x + key.w - 20.0f * s, key.y + key.h * 0.5f, "Barlow Condensed",
-             22.0f * s, 600, orbit ? "#0b2c43" : "#271403", "center", "middle");
+    const float cx = key.x + 24.0f * s;
+    drawCircle(c, cx, key.y + key.h * 0.5f, 12.0f * s, "rgba(45, 20, 3, 0.18)");
+    if (orbit) drawOrbitIcon(c, cx, key.y + key.h * 0.5f, 20.0f * s, "rgba(9, 28, 42, 0.82)");
+    else drawRocketIcon(c, cx, key.y + key.h * 0.5f, 20.0f * s, "rgba(45, 20, 3, 0.86)");
+    drawText(c, label, key.x + 44.0f * s, key.y + key.h * 0.44f, "Barlow Condensed", (compact ? 13.0f : 15.0f) * s, 600,
+             orbit ? "#071a29" : "#261303", "left", "middle", 0.6f * s);
+    drawText(c, sub, key.x + 44.0f * s, key.y + key.h * 0.75f, "IBM Plex Mono", (compact ? 4.4f : 5.0f) * s, 500,
+             orbit ? "rgba(12, 44, 64, 0.72)" : "rgba(64, 28, 4, 0.68)", "left", "middle", 0.02f * 5.0f * s);
+    drawText(c, "\xE2\x86\x92", key.x + key.w - 16.0f * s, key.y + key.h * 0.5f, "Barlow Condensed",
+             16.0f * s, 600, orbit ? "#0b2c43" : "#271403", "center", "middle");
     addButtonIfEnabled(button, orbit ? HudAction::OrbitPilot : HudAction::Launch, -1, true);
 }
 
@@ -1593,69 +1547,57 @@ void Hud::Impl::drawDock(const HudFrame& f) {
     if (!f.presets || f.presets->empty()) return;
     const float s = scale;
     Canvas2D& c = *canvas;
-    const float pad = (compact ? 10.0f : 28.0f) * s;
-    const float bottom = (compact ? 14.0f : 24.0f) * s;
+    const float pad = (compact ? 8.0f : 16.0f) * s;
+    const float bottom = (compact ? 8.0f : 10.0f) * s;
     const int count = int(f.presets->size());
-    const float keyW = (compact ? 43.0f : 76.0f) * s;
-    const float keyGap = (compact ? 3.0f : 5.0f) * s;
-    const float rim = (compact ? 4.0f : 6.0f) * s;
-    const float buttonH = (compact ? 34.0f : 40.0f) * s;
-    const float dockW = float(count) * keyW + float(count - 1) * keyGap + (compact ? 12.0f : 18.0f) * s;
-    const float dockH = buttonH + (compact ? 13.0f : 18.0f) * s;
-    Rect dock{cssW * 0.5f - dockW * 0.5f, cssH - bottom - dockH, dockW, dockH};
-    glassPanel(c, dock, (compact ? 5.0f : 8.0f) * s, false, rim, s, false);
-    drawBottomLip(c, dock, (compact ? 5.0f : 8.0f) * s, s);
+    const float keyW = (compact ? 36.0f : 54.0f) * s;
+    const float keyGap = (compact ? 3.0f : 4.0f) * s;
+    const float buttonH = (compact ? 26.0f : 28.0f) * s;
+    const float dockW = float(count) * keyW + float(count - 1) * keyGap + (compact ? 8.0f : 12.0f) * s;
+    const float dockH = buttonH + (compact ? 8.0f : 12.0f) * s;
+    Rect dock{pad, cssH - bottom - dockH, dockW, dockH};
+    glassPanel(c, dock, 5.0f * s, false, 2.0f * s, s, false);
     addBlock(dock);
     const float y = dock.y + (dock.h - buttonH) * 0.5f;
     for (int i = 0; i < count; ++i) {
         const CameraPreset& preset = (*f.presets)[size_t(i)];
-        Rect key{dock.x + (compact ? 6.0f : 9.0f) * s + float(i) * (keyW + keyGap), y, keyW, buttonH};
+        Rect key{dock.x + (compact ? 4.0f : 6.0f) * s + float(i) * (keyW + keyGap), y, keyW, buttonH};
         const bool active = f.currentPreset && f.currentPreset->id == preset.id;
         const bool isCamera = !f.orbitControlMode;
         const HudAction action = HudAction::CameraPreset;
         const bool hover = isHover(action, i);
         const bool pressed = isPressed(action, i);
-        drawButtonFace(c, key, 4.0f * s, active, hover, pressed, false, s);
+        drawButtonFace(c, key, 3.0f * s, active, hover, pressed, false, s);
         char num[2] = {char('1' + i), '\0'};
         if (compact) {
-            drawText(c, num, key.x + key.w * 0.5f, key.y + key.h * 0.5f, "IBM Plex Mono", 8.0f * s, 500,
+            drawText(c, num, key.x + key.w * 0.5f, key.y + key.h * 0.5f, "IBM Plex Mono", 7.0f * s, 500,
                      active ? "#351502" : "#3a3327", "center", "middle");
         } else {
-            drawText(c, num, key.x + 12.0f * s, key.y + key.h * 0.52f, "IBM Plex Mono", 8.2f * s, 500,
+            drawText(c, num, key.x + 6.0f * s, key.y + key.h * 0.52f, "IBM Plex Mono", 6.2f * s, 500,
                      active ? "#351502" : "#655b49", "left", "middle");
-            drawText(c, preset.label, key.x + key.w * 0.5f + 5.0f * s, key.y + key.h * 0.52f,
-                     "Barlow Condensed", 13.4f * s, 600, active ? "#311302" : "#2b251b", "center", "middle", 0.5f * s);
+            drawText(c, fitText(c, preset.label, "Barlow Condensed", 9.8f * s, 600, keyW - 12.0f * s, 0.25f * s),
+                     key.x + key.w * 0.5f + 4.0f * s, key.y + key.h * 0.52f,
+                     "Barlow Condensed", 9.8f * s, 600, active ? "#311302" : "#2b251b", "center", "middle", 0.25f * s);
         }
         addButton(key, action, i);
         (void)isCamera;
     }
 
-    if (!compact) {
-        // Tiny engine telemetry, carried by the same dock, not a separate card.
-        const std::string fpsText = f.fps > 0.0f ? std::to_string(roundLong(f.fps)) + " FPS" : "\xE2\x80\x94 FPS";
-        const std::string meta = "POOKOO 0.1  \xC2\xB7  WEBGPU  \xC2\xB7  " + fpsText + "  \xC2\xB7  " +
-            formatCount(f.triangles) + " TRIS  \xC2\xB7  " + upper(f.shadowLabel);
-        const float metaW = textWidth(c, meta, "IBM Plex Mono", 5.9f * s, 500, 0.04f * 5.9f * s);
-        const float metaY = cssH - (compact ? 4.0f : 6.0f) * s;
-        drawText(c, meta, cssW * 0.5f, metaY, "IBM Plex Mono", 5.9f * s, 500, "rgba(205, 197, 181, 0.52)",
-                 "center", "middle", 0.04f * 5.9f * s);
-        (void)metaW;
-    }
 }
 
 void Hud::Impl::drawRestore(const HudFrame& f) {
     const float s = scale;
     Canvas2D& c = *canvas;
-    Rect key{cssW - (compact ? 36.0f : 54.0f) * s, (compact ? 10.0f : 22.0f) * s,
-             (compact ? 26.0f : 34.0f) * s, (compact ? 26.0f : 34.0f) * s};
-    glassPanel(c, key, 6.0f * s, false, 3.0f * s, s, false);
+    Rect key{cssW - (compact ? 30.0f : 42.0f) * s, (compact ? 8.0f : 14.0f) * s,
+             (compact ? 22.0f : 26.0f) * s, (compact ? 22.0f : 26.0f) * s};
+    glassPanel(c, key, 4.0f * s, false, 2.0f * s, s, false);
     addBlock(key);
     const bool hover = isHover(HudAction::RestoreHud, -1);
     const bool pressed = isPressed(HudAction::RestoreHud, -1);
-    drawButtonFace(c, key, 3.0f * s, false, hover, pressed, false, s);
-    drawEyeIcon(c, key.x + key.w * 0.5f, key.y + key.h * 0.5f, 12.0f * s, "#2b261d");
+    drawButtonFace(c, key, 2.5f * s, false, hover, pressed, false, s);
+    drawEyeIcon(c, key.x + key.w * 0.5f, key.y + key.h * 0.5f, 9.0f * s, "#2b261d");
     addButton(key, HudAction::RestoreHud);
-    drawText(c, "H", key.x - 8.0f * s, key.y + key.h * 0.52f, "IBM Plex Mono", 7.0f * s, 500,
+    drawText(c, "H", key.x - 6.0f * s, key.y + key.h * 0.52f, "IBM Plex Mono", 5.4f * s, 500,
              "rgba(221, 213, 197, 0.62)", "right", "middle");
     (void)f;
 }
@@ -1663,38 +1605,36 @@ void Hud::Impl::drawRestore(const HudFrame& f) {
 void Hud::Impl::drawMissionClock(const HudFrame& f, bool orbit) {
     const float s = scale;
     Canvas2D& c = *canvas;
-    const float pad = (compact ? 10.0f : 28.0f) * s;
-    const float top = (compact ? 10.0f : 22.0f) * s;
-    const float rackW = (compact ? 130.0f : 248.0f) * s;
-    const float panelW = compact ? std::max(120.0f * s, float(cssW) - pad * 2.0f - rackW - 8.0f * s) : 292.0f * s;
-    const float panelH = (compact ? 42.0f : 66.0f) * s;
+    const float pad = (compact ? 8.0f : 16.0f) * s;
+    const float top = (compact ? 8.0f : 14.0f) * s;
+    const float panelW = compact ? std::min(float(cssW) - pad * 2.0f, 210.0f * s) : 240.0f * s;
+    const float panelH = (compact ? 32.0f : 42.0f) * s;
     Rect r{pad, top, panelW, panelH};
-    glassPanel(c, r, (compact ? 5.0f : 7.0f) * s, false, 4.0f * s, s, false);
+    glassPanel(c, r, 5.0f * s, false, 2.0f * s, s, false);
     addBlock(r);
-    const std::string tag = orbit ? "ORBIT Â· MET" : "MET";
-    drawText(c, tag, r.x + (compact ? 8.0f : 14.0f) * s, r.y + (compact ? 9.0f : 14.0f) * s,
-             "IBM Plex Mono", (compact ? 5.2f : 6.8f) * s, 500, "rgba(198, 190, 175, 0.72)",
-             "left", "middle", 0.9f * s);
+    const std::string tag = orbit ? "ORBIT \xC2\xB7 MET" : "MET";
+    drawText(c, tag, r.x + 8.0f * s, r.y + 8.0f * s, "IBM Plex Mono", (compact ? 4.6f : 5.4f) * s, 500,
+             "rgba(198, 190, 175, 0.68)", "left", "middle", 0.7f * s);
     const double mission = orbit ? (f.orbit ? double(f.orbit->missionTime()) : 0.0) : double(f.flight.missionTime);
-    const float tubeW = (compact ? 10.5f : 17.0f) * s;
-    const float tubeH = (compact ? 19.0f : 32.0f) * s;
-    const float bankY = r.y + (compact ? 12.0f : 19.0f) * s;
-    drawNixieBank(c, r.x + (compact ? 8.0f : 14.0f) * s, bankY, tubeW, tubeH,
+    const float tubeW = (compact ? 8.5f : 10.5f) * s;
+    const float tubeH = (compact ? 18.0f : 22.0f) * s;
+    const float bankY = r.y + (compact ? 11.0f : 13.0f) * s;
+    drawNixieBank(c, r.x + 8.0f * s, bankY, tubeW, tubeH,
                   "T+" + formatClock(mission), 4, false, s, "T+");
     const std::string phase = upper(orbit ? (f.orbit && f.orbit->engineOn() && f.orbit->throttle() > 0.002f
                                                ? std::string("BURN")
                                                : (f.orbit && f.orbit->timeWarp() > 1.001f ? std::string("WARP") : std::string("COAST")))
                                         : f.flight.phase);
-    const float phaseW = (compact ? 70.0f : 120.0f) * s;
-    const float phaseH = (compact ? 18.0f : 27.0f) * s;
-    Rect pr{r.x + r.w - phaseW - (compact ? 6.0f : 10.0f) * s, r.y + (r.h - phaseH) * 0.5f, phaseW, phaseH};
-    const float phasePx = (compact ? 6.2f : 9.0f) * s;
+    const float phaseW = (compact ? 70.0f : 78.0f) * s;
+    const float phaseH = (compact ? 16.0f : 20.0f) * s;
+    Rect pr{r.x + r.w - phaseW - 6.0f * s, r.y + (r.h - phaseH) * 0.5f, phaseW, phaseH};
+    const float phasePx = (compact ? 5.0f : 6.0f) * s;
     fillRound(c, pr, 3.0f * s, "rgba(4, 7, 9, 0.62)");
     strokeRound(c, pr, 3.0f * s, orbit ? "rgba(117, 191, 242, 0.42)" : "rgba(255, 149, 58, 0.55)", 1.0f * s);
     if (!f.paused) {
         c.save();
         c.setShadowColor(orbit ? "rgba(72, 163, 230, 0.42)" : "rgba(255, 112, 22, 0.4)");
-        c.setShadowBlur(7.0f * s);
+        c.setShadowBlur(4.0f * s);
         strokeRound(c, pr, 3.0f * s, orbit ? "rgba(125, 198, 247, 0.42)" : "rgba(255, 162, 76, 0.42)", 1.4f * s);
         c.restore();
     }
@@ -1707,72 +1647,70 @@ void Hud::Impl::drawStageStack(const HudFrame& f) {
     if (compact || !f.hasFlight) return;
     const float s = scale;
     Canvas2D& c = *canvas;
-    const float pad = 28.0f * s;
-    const float top = 22.0f * s;
-    const float missionH = 66.0f * s;
-    Rect r{pad, top + missionH + 12.0f * s, 296.0f * s, 194.0f * s};
-    glassPanel(c, r, 7.0f * s, false, 6.0f * s, s, true);
+    const float pad = 16.0f * s;
+    const float top = 14.0f * s;
+    const float missionH = 42.0f * s;
+    Rect r{pad, top + missionH + 6.0f * s, 220.0f * s, 120.0f * s};
+    glassPanel(c, r, 6.0f * s, false, 2.0f * s, s, false);
     addBlock(r);
     // Header.
-    drawText(c, "STAGING", r.x + 14.0f * s, r.y + 18.0f * s, "IBM Plex Mono", 6.4f * s, 500,
-             "rgba(198, 190, 175, 0.75)", "left", "middle", 0.9f * s);
+    drawText(c, "STAGING", r.x + 9.0f * s, r.y + 11.0f * s, "IBM Plex Mono", 5.2f * s, 500,
+             "rgba(198, 190, 175, 0.75)", "left", "middle", 0.7f * s);
     const std::string total = "\xCE\x94V " + formatDeltaV(f.flight.deltaVTotal);
-    drawText(c, total, r.x + r.w - 14.0f * s, r.y + 18.0f * s, "Barlow Condensed", 13.0f * s, 600,
-             "#ec9448", "right", "middle", 0.6f * s);
+    drawText(c, total, r.x + r.w - 9.0f * s, r.y + 11.0f * s, "Barlow Condensed", 10.5f * s, 600,
+             "#ec9448", "right", "middle", 0.5f * s);
     const StageDeltaV* parts = f.flight.stageParts.data();
     const char* names[3] = {"BOOSTERS", "CORE", "UPPER"};
-    const float rowH = 40.0f * s;
-    const float gap = 6.0f * s;
-    float y = r.y + 30.0f * s;
+    const float rowH = 28.0f * s;
+    const float gap = 4.0f * s;
+    float y = r.y + 21.0f * s;
     for (int i = 0; i < 3; ++i) {
-        Rect row{r.x + 11.0f * s, y, r.w - 22.0f * s, rowH};
+        Rect row{r.x + 7.0f * s, y, r.w - 14.0f * s, rowH};
         const bool spent = !parts[i].attached;
         const bool active = parts[i].active;
         c.save();
         if (spent) c.setGlobalAlpha(0.46f);
         CanvasGradient g = c.createLinearGradient(0.0f, row.y, 0.0f, row.y + row.h);
-        g.addColorStop(0.0f, active ? "#242b2e" : "#1a1f22");
-        g.addColorStop(1.0f, "#080a0b");
-        fillRoundGrad(c, row, 4.0f * s, g);
-        strokeRound(c, row, 4.0f * s, active ? "rgba(255, 145, 53, 0.62)" : "rgba(255, 255, 255, 0.09)", 1.0f * s);
+        g.addColorStop(0.0f, active ? "rgba(36, 43, 46, 0.72)" : "rgba(26, 31, 34, 0.62)");
+        g.addColorStop(1.0f, "rgba(8, 10, 11, 0.72)");
+        fillRoundGrad(c, row, 3.0f * s, g);
+        strokeRound(c, row, 3.0f * s, active ? "rgba(255, 145, 53, 0.56)" : "rgba(255, 255, 255, 0.08)", 0.9f * s);
         if (active) {
             c.setShadowColor("rgba(255, 112, 22, 0.4)");
-            c.setShadowBlur(8.0f * s);
-            strokeRound(c, row, 4.0f * s, "rgba(255, 157, 67, 0.38)", 1.4f * s);
+            c.setShadowBlur(4.0f * s);
+            strokeRound(c, row, 3.0f * s, "rgba(255, 157, 67, 0.34)", 1.1f * s);
         }
         char ord[3] = {char('0' + (i + 1) / 10), char('0' + (i + 1) % 10), '\0'};
-        drawText(c, ord, row.x + 10.0f * s, row.y + 14.0f * s, "Barlow Condensed", 13.0f * s, 600,
-                 active ? "#ff9c4a" : "#948c7d", "left", "middle", 0.6f * s);
-        drawText(c, names[i], row.x + 31.0f * s, row.y + 14.0f * s, "Barlow", 8.8f * s, 500,
-                 "#e4ddcf", "left", "middle", 0.3f * s);
-        drawText(c, formatDeltaV(parts[i].deltaV), row.x + row.w - 9.0f * s, row.y + 14.0f * s,
-                 "Barlow Condensed", 11.5f * s, 600, active ? "#ffd093" : "#d6cebf", "right", "middle");
+        drawText(c, ord, row.x + 7.0f * s, row.y + 10.0f * s, "Barlow Condensed", 10.5f * s, 600,
+                 active ? "#ff9c4a" : "#948c7d", "left", "middle", 0.5f * s);
+        drawText(c, names[i], row.x + 23.0f * s, row.y + 10.0f * s, "Barlow", 7.4f * s, 500,
+                 "#e4ddcf", "left", "middle", 0.2f * s);
+        drawText(c, formatDeltaV(parts[i].deltaV), row.x + row.w - 7.0f * s, row.y + 10.0f * s,
+                 "Barlow Condensed", 9.5f * s, 600, active ? "#ffd093" : "#d6cebf", "right", "middle");
         const float fraction = parts[i].attached ? clampf(parts[i].propellant, 0.0f, 1.0f) : 0.0f;
-        Rect bar{row.x + 10.0f * s, row.y + 27.0f * s, row.w - 20.0f * s, 4.0f * s};
-        fillRound(c, bar, 2.0f * s, "rgba(0, 0, 0, 0.7)");
+        Rect bar{row.x + 7.0f * s, row.y + 20.0f * s, row.w - 14.0f * s, 3.0f * s};
+        fillRound(c, bar, 1.5f * s, "rgba(0, 0, 0, 0.6)");
         Rect fill{bar.x, bar.y, bar.w * fraction, bar.h};
         if (fraction > 0.0f) {
             CanvasGradient fg = c.createLinearGradient(bar.x, bar.y, bar.x + bar.w, bar.y);
             fg.addColorStop(0.0f, active ? "#ffb055" : "#d7d1c2");
             fg.addColorStop(1.0f, active ? "#ff7e29" : "#8e8778");
-            fillRound(c, fill, 2.0f * s, active ? "#ff8f38" : "#aaa293");
+            fillRound(c, fill, 1.5f * s, active ? "#ff8f38" : "#aaa293");
         }
         c.restore();
         y += rowH + gap;
     }
-    drawText(c, "IDEAL SEQUENTIAL \xCE\x94V FROM CURRENT LOAD", r.x + 14.0f * s, r.y + r.h - 10.0f * s,
-             "IBM Plex Mono", 5.2f * s, 500, "rgba(179, 170, 154, 0.5)", "left", "middle", 0.4f * s);
 }
 
 void Hud::Impl::drawDataPanel(const HudFrame& f, bool orbit) {
     if (compact) return;
     const float s = scale;
     Canvas2D& c = *canvas;
-    const float pad = 28.0f * s;
-    const float top = 22.0f * s;
-    const float h = (orbit ? 334.0f : 312.0f) * s;
-    Rect r{cssW - pad - 360.0f * s, top + 78.0f * s, 360.0f * s, h};
-    glassPanel(c, r, 7.0f * s, false, 6.0f * s, s, true);
+    const float pad = 16.0f * s;
+    const float top = 14.0f * s;
+    const float h = (orbit ? 212.0f : 184.0f) * s;
+    Rect r{cssW - pad - 240.0f * s, top + 40.0f * s, 240.0f * s, h};
+    glassPanel(c, r, 6.0f * s, false, 2.0f * s, s, false);
     addBlock(r);
 
     std::string kicker;
@@ -1798,25 +1736,25 @@ void Hud::Impl::drawDataPanel(const HudFrame& f, bool orbit) {
         cells[5] = {"MASS", formatFixed(f.orbit ? double(f.orbit->mass()) / 1000.0 : 0.0, 2) + " t", 4};
     }
 
-    drawText(c, kicker, r.x + 14.0f * s, r.y + 16.0f * s, "IBM Plex Mono", 6.4f * s, 500,
-             "rgba(197, 189, 174, 0.72)", "left", "middle", 0.7f * s);
-    drawText(c, title, r.x + 14.0f * s, r.y + 36.0f * s, "Barlow Condensed", 21.0f * s, 600,
-             "#efe8da", "left", "middle", 0.4f * s);
+    drawText(c, kicker, r.x + 9.0f * s, r.y + 11.0f * s, "IBM Plex Mono", 5.0f * s, 500,
+             "rgba(197, 189, 174, 0.68)", "left", "middle", 0.5f * s);
+    drawText(c, title, r.x + 9.0f * s, r.y + 25.0f * s, "Barlow Condensed", 15.5f * s, 600,
+             "#efe8da", "left", "middle", 0.3f * s);
     if (orbit) {
         const std::string warp = "WARP \xC3\x97" + std::to_string(roundLong(f.orbit ? f.orbit->timeWarp() : 1.0));
-        const float warpPx = 6.6f * s;
-        const float warpW = textWidth(c, warp, "IBM Plex Mono", warpPx, 500, 0.05f * warpPx) + 18.0f * s;
-        Rect wr{r.x + r.w - 14.0f * s - warpW, r.y + 13.0f * s, warpW, 21.0f * s};
-        fillRound(c, wr, 3.0f * s, "rgba(6, 23, 35, 0.84)");
-        strokeRound(c, wr, 3.0f * s, "rgba(128, 199, 245, 0.32)", 1.0f * s);
+        const float warpPx = 5.2f * s;
+        const float warpW = textWidth(c, warp, "IBM Plex Mono", warpPx, 500, 0.04f * warpPx) + 12.0f * s;
+        Rect wr{r.x + r.w - 9.0f * s - warpW, r.y + 8.0f * s, warpW, 16.0f * s};
+        fillRound(c, wr, 2.0f * s, "rgba(6, 23, 35, 0.55)");
+        strokeRound(c, wr, 2.0f * s, "rgba(128, 199, 245, 0.26)", 0.8f * s);
         drawText(c, warp, wr.x + wr.w * 0.5f, wr.y + wr.h * 0.52f, "IBM Plex Mono", warpPx, 500,
                  "#a9d8fa", "center", "middle", 0.05f * warpPx);
     }
 
-    Rect display{r.x + 14.0f * s, r.y + 46.0f * s, r.w - 28.0f * s, 198.0f * s};
-    drawGlassWindow(c, display, 5.0f * s, s, true);
+    Rect display{r.x + 9.0f * s, r.y + 34.0f * s, r.w - 18.0f * s, 114.0f * s};
+    drawGlassWindow(c, display, 4.0f * s, s, false);
     Rect inner = display;
-    inset(inner, 8.0f * s);
+    inset(inner, 5.0f * s);
     const float cellW = inner.w * 0.5f;
     const float cellH = inner.h / 3.0f;
     // Faint ruled divisions make the six readings a bank of instruments.
@@ -1826,71 +1764,68 @@ void Hud::Impl::drawDataPanel(const HudFrame& f, bool orbit) {
         const float yy = inner.y + cellH * float(i);
         drawLine(c, inner.x, yy, inner.x + inner.w, yy, "rgba(255, 255, 255, 0.07)", 0.8f * s);
     }
-    const float labelPx = 6.5f * s;
-    const float tubeW = 13.6f * s;
-    const float tubeH = 25.0f * s;
+    const float labelPx = 5.0f * s;
+    const float tubeW = 9.0f * s;
+    const float tubeH = 15.0f * s;
     for (int i = 0; i < 6; ++i) {
         const int col = i % 2;
         const int row = i / 2;
         const Rect cell{inner.x + float(col) * cellW, inner.y + float(row) * cellH, cellW, cellH};
-        drawText(c, cells[i].label, cell.x + 7.0f * s, cell.y + 10.0f * s, "IBM Plex Mono", labelPx, 500,
+        drawText(c, cells[i].label, cell.x + 5.0f * s, cell.y + 8.0f * s, "IBM Plex Mono", labelPx, 500,
                  orbit ? "rgba(188, 207, 219, 0.68)" : "rgba(199, 191, 177, 0.68)",
-                 "left", "middle", 0.8f * s);
-        drawNixieBank(c, cell.x + cell.w - 6.0f * s, cell.y + 20.0f * s, tubeW, tubeH,
+                 "left", "middle", 0.5f * s);
+        drawNixieBank(c, cell.x + cell.w - 5.0f * s, cell.y + 11.0f * s, tubeW, tubeH,
                       cells[i].raw, cells[i].width, true, s);
     }
 
     // Objective / propellant strip.
-    const float objY = display.y + display.h + 10.0f * s;
+    const float objY = display.y + display.h + 6.0f * s;
     const float barW = display.w - 4.0f * s;
     if (!orbit) {
         const float progress = f.flight.target > 0.0f ? clampf(f.flight.altitude / f.flight.target, 0.0f, 1.0f) : 0.0f;
-        drawText(c, "OBJECTIVE", display.x + 2.0f * s, objY + 5.0f * s, "IBM Plex Mono", 6.2f * s, 500,
+        drawText(c, "OBJECTIVE", display.x + 2.0f * s, objY + 4.0f * s, "IBM Plex Mono", 5.0f * s, 500,
                  "rgba(196, 188, 172, 0.7)", "left", "middle", 0.8f * s);
-        drawText(c, "REACH 100 KM", display.x + 78.0f * s, objY + 5.0f * s, "Barlow Condensed", 11.0f * s, 600,
+        drawText(c, "REACH 100 KM", display.x + 60.0f * s, objY + 4.0f * s, "Barlow Condensed", 9.0f * s, 600,
                  "#e6ded0", "left", "middle", 0.4f * s);
         const std::string pct = std::to_string(roundLong(progress * 100.0)) + "%";
-        drawText(c, pct, display.x + display.w - 2.0f * s, objY + 5.0f * s, "IBM Plex Mono", 6.4f * s, 500,
+        drawText(c, pct, display.x + display.w - 2.0f * s, objY + 4.0f * s, "IBM Plex Mono", 5.0f * s, 500,
                  "#d5cbb9", "right", "middle");
-        Rect bar{display.x + 2.0f * s, objY + 17.0f * s, barW, 5.0f * s};
-        fillRound(c, bar, 2.5f * s, "rgba(0, 0, 0, 0.7)");
+        Rect bar{display.x + 2.0f * s, objY + 12.0f * s, barW, 4.0f * s};
+        fillRound(c, bar, 2.0f * s, "rgba(0, 0, 0, 0.6)");
         if (progress > 0.0f) {
             Rect fill{bar.x, bar.y, bar.w * progress, bar.h};
             CanvasGradient g = c.createLinearGradient(bar.x, 0.0f, bar.x + bar.w, 0.0f);
             g.addColorStop(0.0f, "#ffb258");
             g.addColorStop(1.0f, "#ff7e28");
-            fillRoundGrad(c, fill, 2.5f * s, g);
+            fillRoundGrad(c, fill, 2.0f * s, g);
         }
-        drawText(c, "SPACE STAGE  \xC2\xB7  T SAS  \xC2\xB7  F MODE  \xC2\xB7  R RCS",
-                 r.x + 14.0f * s, r.y + r.h - 12.0f * s, "IBM Plex Mono", 5.2f * s, 500,
-                 "rgba(175, 166, 150, 0.55)", "left", "middle", 0.3f * s);
     } else {
         const float frac = f.orbit ? clampf(f.orbit->propellantFraction(), 0.0f, 1.0f) : 0.0f;
-        drawText(c, "PROPELLANT", display.x + 2.0f * s, objY + 5.0f * s, "IBM Plex Mono", 6.2f * s, 500,
+        drawText(c, "PROPELLANT", display.x + 2.0f * s, objY + 4.0f * s, "IBM Plex Mono", 5.0f * s, 500,
                  "rgba(187, 205, 217, 0.68)", "left", "middle", 0.8f * s);
         const std::string kg = std::to_string(roundLong(f.orbit ? f.orbit->propellant() : 0.0)) + " kg";
-        drawText(c, kg, display.x + 80.0f * s, objY + 5.0f * s, "Barlow Condensed", 11.0f * s, 600,
+        drawText(c, kg, display.x + 62.0f * s, objY + 4.0f * s, "Barlow Condensed", 9.0f * s, 600,
                  "#dceffb", "left", "middle", 0.4f * s);
         const std::string pct = std::to_string(roundLong(frac * 100.0)) + "%";
-        drawText(c, pct, display.x + display.w - 2.0f * s, objY + 5.0f * s, "IBM Plex Mono", 6.4f * s, 500,
+        drawText(c, pct, display.x + display.w - 2.0f * s, objY + 4.0f * s, "IBM Plex Mono", 5.0f * s, 500,
                  "#c6dce9", "right", "middle");
-        Rect bar{display.x + 2.0f * s, objY + 17.0f * s, barW, 5.0f * s};
-        fillRound(c, bar, 2.5f * s, "rgba(0, 0, 0, 0.7)");
+        Rect bar{display.x + 2.0f * s, objY + 12.0f * s, barW, 4.0f * s};
+        fillRound(c, bar, 2.0f * s, "rgba(0, 0, 0, 0.6)");
         if (frac > 0.0f) {
             Rect fill{bar.x, bar.y, bar.w * frac, bar.h};
             CanvasGradient g = c.createLinearGradient(bar.x, 0.0f, bar.x + bar.w, 0.0f);
             g.addColorStop(0.0f, "#a9dcff");
             g.addColorStop(1.0f, "#4e9dcd");
-            fillRoundGrad(c, fill, 2.5f * s, g);
+            fillRoundGrad(c, fill, 2.0f * s, g);
         }
-        Rect mapKey{display.x, r.y + r.h - 40.0f * s, display.w, 28.0f * s};
+        Rect mapKey{display.x, r.y + r.h - 27.0f * s, display.w, 19.0f * s};
         const bool hover = isHover(HudAction::OrbitMap, -1);
         const bool pressed = isPressed(HudAction::OrbitMap, -1);
-        drawButtonFace(c, mapKey, 3.0f * s, f.orbitMapMode, hover, pressed, f.orbitMapMode, s);
-        drawText(c, "M", mapKey.x + 14.0f * s, mapKey.y + mapKey.h * 0.52f, "IBM Plex Mono", 8.0f * s, 500,
+        drawButtonFace(c, mapKey, 2.0f * s, f.orbitMapMode, hover, pressed, f.orbitMapMode, s);
+        drawText(c, "M", mapKey.x + 8.0f * s, mapKey.y + mapKey.h * 0.52f, "IBM Plex Mono", 6.2f * s, 500,
                  f.orbitMapMode ? "#0a1e2c" : "#4b4234", "left", "middle");
         drawText(c, "ORBIT MAP", mapKey.x + mapKey.w * 0.5f, mapKey.y + mapKey.h * 0.52f,
-                 "Barlow Condensed", 12.0f * s, 600, "#231f18", "center", "middle", 0.5f * s);
+                 "Barlow Condensed", 9.5f * s, 600, "#231f18", "center", "middle", 0.4f * s);
         addButton(mapKey, HudAction::OrbitMap);
     }
 }
@@ -1899,31 +1834,31 @@ void Hud::Impl::drawSpacePanel(const HudFrame& f) {
     if (compact) { drawDataPanel(f, false); return; }
     const float s = scale;
     Canvas2D& c = *canvas;
-    const float pad = 28.0f * s;
-    const float top = 22.0f * s;
-    const float h = 386.0f * s;
-    Rect r{cssW - pad - 360.0f * s, top + 78.0f * s, 360.0f * s, h};
-    glassPanel(c, r, 7.0f * s, false, 6.0f * s, s, true);
+    const float pad = 16.0f * s;
+    const float top = 14.0f * s;
+    const float h = 236.0f * s;
+    Rect r{cssW - pad - 260.0f * s, top + 40.0f * s, 260.0f * s, h};
+    glassPanel(c, r, 6.0f * s, false, 2.0f * s, s, false);
     addBlock(r);
     const FlightHudState& st = f.flight;
 
-    drawText(c, "AS-07 \xC2\xB7 EXOATMOSPHERIC", r.x + 14.0f * s, r.y + 16.0f * s, "IBM Plex Mono",
-             6.4f * s, 500, "rgba(197, 189, 174, 0.72)", "left", "middle", 0.7f * s);
-    drawText(c, "TRAJECTORY", r.x + 14.0f * s, r.y + 36.0f * s, "Barlow Condensed", 21.0f * s, 600,
-             "#efe8da", "left", "middle", 0.4f * s);
+    drawText(c, "AS-07 \xC2\xB7 EXOATMOSPHERIC", r.x + 9.0f * s, r.y + 11.0f * s, "IBM Plex Mono",
+             5.0f * s, 500, "rgba(197, 189, 174, 0.68)", "left", "middle", 0.5f * s);
+    drawText(c, "TRAJECTORY", r.x + 9.0f * s, r.y + 25.0f * s, "Barlow Condensed", 15.5f * s, 600,
+             "#efe8da", "left", "middle", 0.3f * s);
     const std::string badge = st.apexEscape ? "ESCAPE" : "SUBORBITAL";
-    const float badgePx = 6.2f * s;
-    const float badgeW = textWidth(c, badge, "IBM Plex Mono", badgePx, 500, 0.05f * badgePx) + 18.0f * s;
-    Rect br{r.x + r.w - 14.0f * s - badgeW, r.y + 13.0f * s, badgeW, 21.0f * s};
-    fillRound(c, br, 3.0f * s, "rgba(4, 14, 24, 0.84)");
-    strokeRound(c, br, 3.0f * s, "rgba(127, 195, 241, 0.34)", 1.0f * s);
+    const float badgePx = 5.0f * s;
+    const float badgeW = textWidth(c, badge, "IBM Plex Mono", badgePx, 500, 0.04f * badgePx) + 12.0f * s;
+    Rect br{r.x + r.w - 9.0f * s - badgeW, r.y + 8.0f * s, badgeW, 16.0f * s};
+    fillRound(c, br, 2.0f * s, "rgba(4, 14, 24, 0.55)");
+    strokeRound(c, br, 2.0f * s, "rgba(127, 195, 241, 0.26)", 0.8f * s);
     drawText(c, badge, br.x + br.w * 0.5f, br.y + br.h * 0.52f, "IBM Plex Mono", badgePx, 500,
-             "#acdbfb", "center", "middle", 0.05f * badgePx);
+             "#acdbfb", "center", "middle", 0.04f * badgePx);
 
-    Rect chart{r.x + 14.0f * s, r.y + 48.0f * s, r.w - 28.0f * s, 172.0f * s};
-    drawGlassWindow(c, chart, 5.0f * s, s, true);
+    Rect chart{r.x + 9.0f * s, r.y + 34.0f * s, r.w - 18.0f * s, 96.0f * s};
+    drawGlassWindow(c, chart, 4.0f * s, s, false);
     Rect chartInner = chart;
-    inset(chartInner, 3.0f * s);
+    inset(chartInner, 2.0f * s);
     drawBallisticProfile(*profile, st);
     c.drawImage(*profile, chartInner.x, chartInner.y, chartInner.w, chartInner.h);
 
@@ -1934,35 +1869,30 @@ void Hud::Impl::drawSpacePanel(const HudFrame& f) {
         {"APOAPSIS EST", st.apexEscape ? std::string("ESCAPE") : formatAlt(st.apoapsis), 5},
         {"T TO APOAPSIS", (st.apexEscape || !(st.timeToApoapsis > 0.5f)) ? std::string("\xE2\x80\x94") : formatClock(st.timeToApoapsis), 4},
     };
-    const float gridTop = chart.y + chart.h + 10.0f * s;
-    const float cellW = (r.w - 28.0f * s) * 0.5f;
-    const float cellH = 49.0f * s;
+    const float gridTop = chart.y + chart.h + 6.0f * s;
+    const float cellW = (r.w - 18.0f * s) * 0.5f;
+    const float cellH = 32.0f * s;
     for (int i = 0; i < 4; ++i) {
         const int col = i % 2;
         const int row = i / 2;
-        const float cx = r.x + 14.0f * s + float(col) * cellW;
+        const float cx = r.x + 9.0f * s + float(col) * cellW;
         const float cy = gridTop + float(row) * cellH;
-        drawText(c, cells[i].label, cx + 4.0f * s, cy + 9.0f * s, "IBM Plex Mono", 6.2f * s, 500,
-                 "rgba(198, 190, 175, 0.68)", "left", "middle", 0.6f * s);
-        drawNixieBank(c, cx + cellW - 7.0f * s, cy + 16.0f * s, 12.4f * s, 23.0f * s,
+        drawText(c, cells[i].label, cx + 2.0f * s, cy + 7.0f * s, "IBM Plex Mono", 4.8f * s, 500,
+                 "rgba(198, 190, 175, 0.68)", "left", "middle", 0.4f * s);
+        drawNixieBank(c, cx + cellW - 4.0f * s, cy + 10.0f * s, 9.0f * s, 15.0f * s,
                       cells[i].raw, cells[i].width, true, s);
     }
-    // A small footer for engine and mass keeps the old instrument's summary.
-    const std::string footer = std::string("ENGINE ") + (st.engineOn ? "ON" : "OFF") +
-        "   \xC2\xB7   MASS " + std::to_string(roundLong(st.mass)) + " t";
-    drawText(c, footer, r.x + 14.0f * s, r.y + r.h - 37.0f * s, "IBM Plex Mono", 5.7f * s, 500,
-             "rgba(180, 172, 157, 0.62)", "left", "middle", 0.02f * 5.7f * s);
 
     const float progress = st.target > 0.0f ? clampf(st.altitude / st.target, 0.0f, 1.0f) : 0.0f;
-    const float objY = r.y + r.h - 26.0f * s;
-    drawText(c, "OBJECTIVE", r.x + 14.0f * s, objY, "IBM Plex Mono", 6.2f * s, 500,
+    const float objY = r.y + r.h - 24.0f * s;
+    drawText(c, "OBJECTIVE", r.x + 9.0f * s, objY, "IBM Plex Mono", 5.0f * s, 500,
              "rgba(196, 188, 172, 0.7)", "left", "middle", 0.6f * s);
-    drawText(c, st.spaceReached ? "SPACE LINE CROSSED" : "REACH 100 KM", r.x + 84.0f * s, objY,
-             "Barlow Condensed", 11.0f * s, 600, "#e6ded0", "left", "middle", 0.4f * s);
+    drawText(c, st.spaceReached ? "SPACE LINE CROSSED" : "REACH 100 KM", r.x + 66.0f * s, objY,
+             "Barlow Condensed", 9.0f * s, 600, "#e6ded0", "left", "middle", 0.4f * s);
     const std::string pct = std::to_string(roundLong(progress * 100.0)) + "%";
-    drawText(c, pct, r.x + r.w - 14.0f * s, objY, "IBM Plex Mono", 6.4f * s, 500, "#d5cbb9",
+    drawText(c, pct, r.x + r.w - 9.0f * s, objY, "IBM Plex Mono", 5.0f * s, 500, "#d5cbb9",
              "right", "middle");
-    Rect bar{r.x + 14.0f * s, objY + 12.0f * s, r.w - 28.0f * s, 4.0f * s};
+    Rect bar{r.x + 9.0f * s, objY + 9.0f * s, r.w - 18.0f * s, 4.0f * s};
     fillRound(c, bar, 2.0f * s, "rgba(0, 0, 0, 0.7)");
     if (progress > 0.0f) {
         Rect fill{bar.x, bar.y, bar.w * progress, bar.h};
@@ -1979,13 +1909,19 @@ void Hud::Impl::drawLowerDeck(const HudFrame& f, bool orbit) {
     if (!orbit && !f.hasFlight) return;
     const float s = scale;
     Canvas2D& c = *canvas;
-    const float W = 720.0f * s;
-    const float H = 250.0f * s;
-    const float deckBottom = 16.0f * s;
-    Rect deck{cssW * 0.5f - W * 0.5f, cssH - deckBottom - H, W, H};
-    glassPanel(c, deck, 14.0f * s, true, 8.0f * s, s, true);
-    drawBottomLip(c, deck, 14.0f * s, s);
+    const float H = 170.0f * s;
+    const float deckBottom = 10.0f * s;
+    // Keep the bottom centre clear: controls and their readouts live in a
+    // left-hand console, while the navball gets its own right-hand panel.
+    const float controlsW = 380.0f * s;
+    const float navW = 190.0f * s;
+    const float left = 16.0f * s;
+    Rect deck{left, cssH - deckBottom - H, controlsW, H};
+    Rect navDeck{cssW - left - navW, cssH - deckBottom - H, navW, H};
+    glassPanel(c, deck, 8.0f * s, true, 3.0f * s, s, false);
     addBlock(deck);
+    glassPanel(c, navDeck, 8.0f * s, true, 3.0f * s, s, false);
+    addBlock(navDeck);
 
     // Gather the deck's instrument values once, then paint the same physical
     // console for both launch flight and orbital control.
@@ -2043,7 +1979,7 @@ void Hud::Impl::drawLowerDeck(const HudFrame& f, bool orbit) {
         const bool hasNext = !st.stage.nextId.empty();
         stageLabel = hasNext ? ("STAGE " + std::to_string(st.stage.number) + " / " + std::to_string(st.stage.total))
                              : std::string("FINAL STAGE");
-        stageAction = st.stage.label;
+        stageAction = st.stage.shortName.empty() ? st.stage.label : st.stage.shortName;
         stageHint = st.stage.hint;
         stageButton = st.stage.nextId == "ignition" ? "IGNITE" : (hasNext ? "STAGE" : "DONE");
         stageEnabled = st.stage.canStage;
@@ -2052,32 +1988,32 @@ void Hud::Impl::drawLowerDeck(const HudFrame& f, bool orbit) {
         attitude = f.attitude;
     }
 
-    const float throttleCx = deck.x + 66.0f * s;
-    const float navCx = deck.x + 245.0f * s;
-    const float gaugeCx = deck.x + 425.0f * s;
-    const float stageCx = deck.x + 595.0f * s;
+    const float throttleCx = deck.x + 40.0f * s;
+    const float gaugeCx = deck.x + 128.0f * s;
+    const float stageCx = deck.x + deck.w - 74.0f * s;
+    const float navCx = navDeck.x + navDeck.w * 0.5f;
 
     // Very fine engraved dividers.
-    for (float dx : {128.0f, 372.0f, 470.0f}) {
-        drawLine(c, deck.x + dx * s, deck.y + 17.0f * s, deck.x + dx * s, deck.y + 233.0f * s,
+    for (float dx : {82.0f, 195.0f}) {
+        drawLine(c, deck.x + dx * s, deck.y + 10.0f * s, deck.x + dx * s, deck.y + 160.0f * s,
                  "rgba(20, 25, 28, 0.45)", 1.0f * s);
     }
 
     // Nav speed display above the ball.
-    Rect speedRect{navCx - 88.0f * s, deck.y + 17.0f * s, 176.0f * s, 30.0f * s};
-    drawGlassWindow(c, speedRect, 4.0f * s, s, false);
-    drawCircle(c, speedRect.x + 11.0f * s, speedRect.y + speedRect.h * 0.5f, 2.1f * s,
+    Rect speedRect{navCx - 70.0f * s, navDeck.y + 10.0f * s, 140.0f * s, 24.0f * s};
+    drawGlassWindow(c, speedRect, 3.0f * s, s, false);
+    drawCircle(c, speedRect.x + 8.0f * s, speedRect.y + speedRect.h * 0.5f, 1.8f * s,
                orbit ? "#8cd0fb" : (f.spaceMode ? "#c9e8ff" : "#ff9d47"));
-    drawText(c, speedMode, speedRect.x + 18.0f * s, speedRect.y + speedRect.h * 0.53f, "IBM Plex Mono",
-             5.2f * s, 500, "rgba(196, 188, 173, 0.7)", "left", "middle", 0.4f * s);
+    drawText(c, speedMode, speedRect.x + 14.0f * s, speedRect.y + speedRect.h * 0.53f, "IBM Plex Mono",
+             4.4f * s, 500, "rgba(196, 188, 173, 0.7)", "left", "middle", 0.3f * s);
     const std::string speedText = formatSpeed(speed);
-    drawText(c, fitText(c, speedText, "Barlow Condensed", 16.0f * s, 600, 102.0f * s),
-             speedRect.x + speedRect.w - 10.0f * s, speedRect.y + speedRect.h * 0.52f,
-             "Barlow Condensed", 16.0f * s, 600, "#ede7da", "right", "middle", 0.3f * s);
+    drawText(c, fitText(c, speedText, "Barlow Condensed", 13.0f * s, 600, 80.0f * s),
+             speedRect.x + speedRect.w - 7.0f * s, speedRect.y + speedRect.h * 0.52f,
+             "Barlow Condensed", 13.0f * s, 600, "#ede7da", "right", "middle", 0.2f * s);
 
     // Navball and its bezel.
-    const float ballSize = 148.0f * s;
-    Rect ball{navCx - ballSize * 0.5f, deck.y + 53.0f * s, ballSize, ballSize};
+    const float ballSize = 112.0f * s;
+    Rect ball{navCx - ballSize * 0.5f, navDeck.y + 36.0f * s, ballSize, ballSize};
     {
         drawNavball(*navball, nav);
         const float ccx = navCx;
@@ -2085,8 +2021,8 @@ void Hud::Impl::drawLowerDeck(const HudFrame& f, bool orbit) {
         const float br = ball.w * 0.5f + 5.0f * s;
         c.save();
         c.setShadowColor("rgba(0, 0, 0, 0.55)");
-        c.setShadowBlur(9.0f * s);
-        c.setShadowOffset(0.0f, 4.0f * s);
+        c.setShadowBlur(5.0f * s);
+        c.setShadowOffset(0.0f, 2.5f * s);
         drawCircle(c, ccx, ccy, br + 2.0f * s, "rgba(2, 4, 5, 0.95)");
         c.restore();
         CanvasGradient ring = c.createLinearGradient(ccx - br, ccy - br, ccx + br, ccy + br);
@@ -2100,8 +2036,8 @@ void Hud::Impl::drawLowerDeck(const HudFrame& f, bool orbit) {
         c.setFillStyle(ring);
         c.fill();
         // Knurled tick marks around the bezel.
-        for (int i = 0; i < 48; ++i) {
-            const float a = float(i) * kTau / 48.0f;
+        for (int i = 0; i < 36; ++i) {
+            const float a = float(i) * kTau / 36.0f;
             const float x0 = ccx + std::cos(a) * (br - 3.4f * s);
             const float y0 = ccy + std::sin(a) * (br - 3.4f * s);
             const float x1 = ccx + std::cos(a) * (br - 0.8f * s);
@@ -2120,34 +2056,34 @@ void Hud::Impl::drawLowerDeck(const HudFrame& f, bool orbit) {
 
     drawText(c, "HDG " + formatHeading(attitude.hasHeading, attitude.headingDeg) +
              "    PITCH " + formatSigned(attitude.pitchDeg) + "\xC2\xB0",
-             navCx, deck.y + 213.0f * s, "IBM Plex Mono", 6.6f * s, 500,
-             "rgba(215, 207, 192, 0.78)", "center", "middle", 0.2f * s);
+             navCx, navDeck.y + 153.0f * s, "IBM Plex Mono", 5.0f * s, 500,
+             "rgba(215, 207, 192, 0.75)", "center", "middle", 0.1f * s);
 
     // SAS / RCS / hold-mode chips.
     {
-        const float chipGap = 5.0f * s;
-        const float chipH = 18.0f * s;
-        const float widths[3] = {52.0f * s, 52.0f * s, 88.0f * s};
+        const float chipGap = 3.0f * s;
+        const float chipH = 15.0f * s;
+        const float widths[3] = {38.0f * s, 38.0f * s, 64.0f * s};
         const float totalW = widths[0] + widths[1] + widths[2] + chipGap * 2.0f;
-        float x = navCx - totalW * 0.5f;
-        const float y = deck.y + 222.0f * s;
+        float x = deck.x + deck.w * 0.5f - totalW * 0.5f;
+        const float y = deck.y + 142.0f * s;
         for (int i = 0; i < 3; ++i) {
             Rect chip{x, y, widths[i], chipH};
-            fillRound(c, chip, 3.0f * s, "rgba(3, 6, 7, 0.7)");
-            strokeRound(c, chip, 3.0f * s, "rgba(255, 255, 255, 0.12)", 0.9f * s);
+            fillRound(c, chip, 2.0f * s, "rgba(3, 6, 7, 0.5)");
+            strokeRound(c, chip, 2.0f * s, "rgba(255, 255, 255, 0.10)", 0.8f * s);
             if (i < 2) {
                 const bool on = i == 0 ? sasOn : rcsOn;
-                drawCircle(c, chip.x + 9.0f * s, chip.y + chip.h * 0.5f, 2.1f * s,
+                drawCircle(c, chip.x + 7.0f * s, chip.y + chip.h * 0.5f, 1.6f * s,
                            on ? "#7df09a" : "rgba(108, 110, 105, 0.7)");
-                drawText(c, i == 0 ? "SAS" : "RCS", chip.x + 15.0f * s, chip.y + chip.h * 0.53f,
-                         "IBM Plex Mono", 5.8f * s, 500, "rgba(190, 182, 168, 0.7)", "left", "middle");
-                drawText(c, on ? "ON" : "OFF", chip.x + chip.w - 7.0f * s, chip.y + chip.h * 0.53f,
-                         "Barlow Condensed", 8.3f * s, 600, on ? "#e7f5e5" : "rgba(160, 154, 142, 0.72)",
+                drawText(c, i == 0 ? "SAS" : "RCS", chip.x + 12.0f * s, chip.y + chip.h * 0.53f,
+                         "IBM Plex Mono", 4.8f * s, 500, "rgba(190, 182, 168, 0.7)", "left", "middle");
+                drawText(c, on ? "ON" : "OFF", chip.x + chip.w - 5.0f * s, chip.y + chip.h * 0.53f,
+                         "Barlow Condensed", 7.0f * s, 600, on ? "#e7f5e5" : "rgba(160, 154, 142, 0.72)",
                          "right", "middle");
             } else {
-                drawText(c, fitText(c, sasMode, "IBM Plex Mono", 5.3f * s, 500, chip.w - 12.0f * s, 0.02f * 5.3f * s),
-                         chip.x + chip.w * 0.5f, chip.y + chip.h * 0.53f, "IBM Plex Mono", 5.3f * s, 500,
-                         orbit ? "#addcff" : "#ffc27e", "center", "middle", 0.02f * 5.3f * s);
+                drawText(c, fitText(c, sasMode, "IBM Plex Mono", 4.4f * s, 500, chip.w - 8.0f * s, 0.02f * 4.4f * s),
+                         chip.x + chip.w * 0.5f, chip.y + chip.h * 0.53f, "IBM Plex Mono", 4.4f * s, 500,
+                         orbit ? "#addcff" : "#ffc27e", "center", "middle", 0.02f * 4.4f * s);
             }
             x += widths[i] + chipGap;
         }
@@ -2155,15 +2091,15 @@ void Hud::Impl::drawLowerDeck(const HudFrame& f, bool orbit) {
 
     // Throttle knob.
     {
-        drawText(c, "THROTTLE", throttleCx, deck.y + 30.0f * s, "IBM Plex Mono", 6.8f * s, 500,
-                 "rgba(196, 188, 172, 0.72)", "center", "middle", 0.8f * s);
-        const float cy = deck.y + 112.0f * s;
+        drawText(c, "THROTTLE", throttleCx, deck.y + 15.0f * s, "IBM Plex Mono", 5.4f * s, 500,
+                 "rgba(196, 188, 172, 0.72)", "center", "middle", 0.6f * s);
+        const float cy = deck.y + 68.0f * s;
         // 270-degree throttle scale.
         for (int i = 0; i <= 24; ++i) {
             const float phi = (-135.0f + float(i) * 11.25f) * kPi / 180.0f;
             const bool major = i % 6 == 0;
-            const float r0 = (major ? 32.0f : 35.0f) * s;
-            const float r1 = 39.0f * s;
+            const float r0 = (major ? 22.0f : 25.0f) * s;
+            const float r1 = 29.0f * s;
             const float x0 = throttleCx + std::sin(phi) * r0;
             const float y0 = cy - std::cos(phi) * r0;
             const float x1 = throttleCx + std::sin(phi) * r1;
@@ -2173,15 +2109,15 @@ void Hud::Impl::drawLowerDeck(const HudFrame& f, bool orbit) {
         }
         const float phi0 = -135.0f * kPi / 180.0f;
         const float phi1 = 135.0f * kPi / 180.0f;
-        drawText(c, "0", throttleCx + std::sin(phi0) * 43.0f * s, cy - std::cos(phi0) * 43.0f * s,
-                 "IBM Plex Mono", 4.8f * s, 500, "rgba(181, 173, 159, 0.65)", "center", "middle");
-        drawText(c, "100", throttleCx + std::sin(phi1) * 43.0f * s, cy - std::cos(phi1) * 43.0f * s,
-                 "IBM Plex Mono", 4.8f * s, 500, "rgba(181, 173, 159, 0.65)", "center", "middle");
-        const float kr = 26.0f * s;
+        drawText(c, "0", throttleCx + std::sin(phi0) * 33.0f * s, cy - std::cos(phi0) * 33.0f * s,
+                 "IBM Plex Mono", 4.0f * s, 500, "rgba(181, 173, 159, 0.65)", "center", "middle");
+        drawText(c, "100", throttleCx + std::sin(phi1) * 33.0f * s, cy - std::cos(phi1) * 33.0f * s,
+                 "IBM Plex Mono", 4.0f * s, 500, "rgba(181, 173, 159, 0.65)", "center", "middle");
+        const float kr = 18.0f * s;
         c.save();
         c.setShadowColor("rgba(0, 0, 0, 0.6)");
-        c.setShadowBlur(8.0f * s);
-        c.setShadowOffset(0.0f, 4.0f * s);
+        c.setShadowBlur(4.0f * s);
+        c.setShadowOffset(0.0f, 2.0f * s);
         CanvasGradient knob = c.createRadialGradient(throttleCx - kr * 0.35f, cy - kr * 0.4f, kr * 0.1f,
                                                       throttleCx, cy, kr);
         knob.addColorStop(0.0f, "#fdfaf2");
@@ -2218,23 +2154,23 @@ void Hud::Impl::drawLowerDeck(const HudFrame& f, bool orbit) {
                  throttleCx + std::sin(phi) * (kr * 0.76f), cy - std::cos(phi) * (kr * 0.76f),
                  "#ef7a21", 2.0f * s);
         drawCircle(c, throttleCx, cy, 2.6f * s, "#3d3428");
-        drawText(c, std::to_string(roundLong(throttle * 100.0)) + "%", throttleCx, deck.y + 223.0f * s,
-                 "Barlow Condensed", 21.0f * s, 600, "#f1ebdf", "center", "middle", 0.4f * s);
-        drawText(c, "SHIFT / CTRL", throttleCx, deck.y + 240.0f * s, "IBM Plex Mono", 4.8f * s, 500,
-                 "rgba(174, 166, 151, 0.5)", "center", "middle", 0.3f * s);
+        drawText(c, std::to_string(roundLong(throttle * 100.0)) + "%", throttleCx, deck.y + 131.0f * s,
+                 "Barlow Condensed", 15.5f * s, 600, "#f1ebdf", "center", "middle", 0.3f * s);
+        drawText(c, "SHIFT / CTRL", throttleCx, deck.y + 145.0f * s, "IBM Plex Mono", 4.0f * s, 500,
+                 "rgba(174, 166, 151, 0.5)", "center", "middle", 0.2f * s);
     }
 
     // Analog acceleration / thrust gauge.
     {
-        drawText(c, gaugeLabel, gaugeCx, deck.y + 30.0f * s, "IBM Plex Mono", 6.8f * s, 500,
-                 "rgba(196, 188, 172, 0.72)", "center", "middle", 0.8f * s);
-        const float cy = deck.y + 114.0f * s;
-        const float gr = 28.0f * s;
+        drawText(c, gaugeLabel, gaugeCx, deck.y + 15.0f * s, "IBM Plex Mono", 5.4f * s, 500,
+                 "rgba(196, 188, 172, 0.72)", "center", "middle", 0.6f * s);
+        const float cy = deck.y + 68.0f * s;
+        const float gr = 18.0f * s;
         // Bezel and cream face.
         c.save();
         c.setShadowColor("rgba(0, 0, 0, 0.6)");
-        c.setShadowBlur(7.0f * s);
-        c.setShadowOffset(0.0f, 3.0f * s);
+        c.setShadowBlur(4.0f * s);
+        c.setShadowOffset(0.0f, 2.0f * s);
         drawCircle(c, gaugeCx, cy, gr + 4.0f * s, "rgba(7, 9, 10, 0.94)");
         c.restore();
         CanvasGradient bezel = c.createLinearGradient(gaugeCx - gr, cy - gr, gaugeCx + gr, cy + gr);
@@ -2280,7 +2216,7 @@ void Hud::Impl::drawLowerDeck(const HudFrame& f, bool orbit) {
             const float phi = (-135.0f + float(i) * 270.0f / 4.0f) * kPi / 180.0f;
             const float x = gaugeCx + std::sin(phi) * gr * 0.52f;
             const float y = cy - std::cos(phi) * gr * 0.52f;
-            drawText(c, labels[i] ? labels[i] : "", x, y, "IBM Plex Mono", 4.4f * s, 500,
+            drawText(c, labels[i] ? labels[i] : "", x, y, "IBM Plex Mono", 3.4f * s, 500,
                      "rgba(48, 46, 40, 0.8)", "center", "middle");
         }
         const float phi = (-135.0f + clampf(float(gaugeNorm), 0.0f, 1.0f) * 270.0f) * kPi / 180.0f;
@@ -2288,40 +2224,40 @@ void Hud::Impl::drawLowerDeck(const HudFrame& f, bool orbit) {
                  cy - std::cos(phi) * (gr * 0.72f), "#e8641a", 1.8f * s);
         drawCircle(c, gaugeCx, cy, 3.0f * s, "#1f2120");
         drawCircle(c, gaugeCx, cy, 1.3f * s, "#d0c8b9");
-        drawText(c, gaugeText, gaugeCx, deck.y + 218.0f * s, "Barlow Condensed", 21.0f * s, 600,
+        drawText(c, gaugeText, gaugeCx, deck.y + 127.0f * s, "Barlow Condensed", 15.5f * s, 600,
                  "#f1ebdf", "center", "middle", 0.3f * s);
-        drawText(c, gaugeUnit, gaugeCx, deck.y + 236.0f * s, "IBM Plex Mono", 5.2f * s, 500,
+        drawText(c, gaugeUnit, gaugeCx, deck.y + 142.0f * s, "IBM Plex Mono", 4.2f * s, 500,
                  "rgba(185, 177, 161, 0.68)", "center", "middle", 0.2f * s);
     }
 
     // Stage / engine key.
     {
-        drawText(c, stageLabel, stageCx, deck.y + 30.0f * s, "IBM Plex Mono", 6.8f * s, 500,
-                 "rgba(196, 188, 172, 0.72)", "center", "middle", 0.8f * s);
-        const std::string action = fitText(c, upper(stageAction), "Barlow Condensed", 18.0f * s, 600,
-                                           184.0f * s, 0.2f * s);
-        drawText(c, action, stageCx, deck.y + 60.0f * s, "Barlow Condensed", 18.0f * s, 600,
-                 "#f1ebdf", "center", "middle", 0.2f * s);
-        drawText(c, fitText(c, upper(stageHint), "IBM Plex Mono", 5.8f * s, 500, 184.0f * s, 0.02f * 5.8f * s),
-                 stageCx, deck.y + 81.0f * s, "IBM Plex Mono", 5.8f * s, 500,
-                 "rgba(202, 194, 178, 0.64)", "center", "middle", 0.02f * 5.8f * s);
-        Rect key{stageCx - 92.0f * s, deck.y + 162.0f * s, 184.0f * s, 42.0f * s};
+        drawText(c, stageLabel, stageCx, deck.y + 15.0f * s, "IBM Plex Mono", 5.4f * s, 500,
+                 "rgba(196, 188, 172, 0.72)", "center", "middle", 0.6f * s);
+        const std::string action = fitText(c, upper(stageAction), "Barlow Condensed", 14.0f * s, 600,
+                                           132.0f * s, 0.15f * s);
+        drawText(c, action, stageCx, deck.y + 36.0f * s, "Barlow Condensed", 14.0f * s, 600,
+                 "#f1ebdf", "center", "middle", 0.15f * s);
+        drawText(c, fitText(c, upper(stageHint), "IBM Plex Mono", 4.6f * s, 500, 132.0f * s, 0.02f * 4.6f * s),
+                 stageCx, deck.y + 50.0f * s, "IBM Plex Mono", 4.6f * s, 500,
+                 "rgba(202, 194, 178, 0.64)", "center", "middle", 0.02f * 4.6f * s);
+        Rect key{stageCx - 66.0f * s, deck.y + 84.0f * s, 132.0f * s, 28.0f * s};
         const HudAction actionId = orbit ? HudAction::OrbitBurn : HudAction::Stage;
         const bool hover = isHover(actionId, -1);
         const bool pressed = isPressed(actionId, -1);
         if (stageEnabled) {
-            drawButtonFace(c, key, 4.0f * s, true, hover, pressed, blue, s);
-            Rect space{key.x + 12.0f * s, key.y + 9.0f * s, 42.0f * s, key.h - 18.0f * s};
-            fillRound(c, space, 3.0f * s, "rgba(48, 23, 5, 0.28)");
+            drawButtonFace(c, key, 3.0f * s, true, hover, pressed, blue, s);
+            Rect space{key.x + 8.0f * s, key.y + 6.0f * s, 28.0f * s, key.h - 12.0f * s};
+            fillRound(c, space, 2.0f * s, "rgba(48, 23, 5, 0.28)");
             drawText(c, "SPACE", space.x + space.w * 0.5f, space.y + space.h * 0.52f, "IBM Plex Mono",
-                     5.2f * s, 500, blue ? "#0d2a3c" : "#331604", "center", "middle");
+                     4.0f * s, 500, blue ? "#0d2a3c" : "#331604", "center", "middle");
             drawText(c, stageButton, key.x + key.w * 0.62f, key.y + key.h * 0.52f, "Barlow Condensed",
-                     17.0f * s, 600, blue ? "#081a28" : "#261203", "center", "middle", 0.6f * s);
+                     12.5f * s, 600, blue ? "#081a28" : "#261203", "center", "middle", 0.4f * s);
             addButton(key, actionId);
         } else {
             drawButtonFace(c, key, 4.0f * s, false, false, false, false, s);
             drawText(c, "NO STAGES", key.x + key.w * 0.5f, key.y + key.h * 0.52f, "Barlow Condensed",
-                     14.0f * s, 600, "rgba(92, 83, 68, 0.6)", "center", "middle", 0.4f * s);
+                     10.5f * s, 600, "rgba(92, 83, 68, 0.6)", "center", "middle", 0.3f * s);
         }
     }
 }
@@ -2331,12 +2267,17 @@ void Hud::Impl::drawCompactDeck(const HudFrame& f, bool orbit) {
     if (!orbit && !f.hasFlight) return;
     const float s = scale;
     Canvas2D& c = *canvas;
-    const float W = float(cssW) - 20.0f * s;
-    const float H = 230.0f * s;
-    Rect deck{10.0f * s, float(cssH) - 10.0f * s - H, W, H};
-    glassPanel(c, deck, 11.0f * s, true, 6.0f * s, s, true);
-    drawBottomLip(c, deck, 11.0f * s, s);
+    const float W = float(cssW) - 16.0f * s;
+    const float H = 160.0f * s;
+    const float gap = 6.0f * s;
+    const float navW = 150.0f * s;
+    const float controlsW = std::max(110.0f * s, W - navW - gap);
+    Rect deck{8.0f * s, float(cssH) - 8.0f * s - H, controlsW, H};
+    Rect navDeck{deck.x + deck.w + gap, deck.y, navW, H};
+    glassPanel(c, deck, 6.0f * s, true, 2.0f * s, s, false);
     addBlock(deck);
+    glassPanel(c, navDeck, 6.0f * s, true, 2.0f * s, s, false);
+    addBlock(navDeck);
 
     double throttle = 0.0;
     double speed = 0.0;
@@ -2386,29 +2327,29 @@ void Hud::Impl::drawCompactDeck(const HudFrame& f, bool orbit) {
         attitude = f.attitude;
     }
 
-    const float throttleCx = deck.x + 44.0f * s;
-    const float navCx = deck.x + deck.w * 0.49f;
-    const float stageCx = deck.x + deck.w - 50.0f * s;
+    const float throttleCx = deck.x + 38.0f * s;
+    const float navCx = navDeck.x + navDeck.w * 0.5f;
+    const float stageCx = deck.x + deck.w - 52.0f * s;
 
     // Throttle knob on the left.
-    drawText(c, "THROTTLE", throttleCx, deck.y + 18.0f * s, "IBM Plex Mono", 5.2f * s, 500,
+    drawText(c, "THROTTLE", throttleCx, deck.y + 14.0f * s, "IBM Plex Mono", 4.6f * s, 500,
              "rgba(196, 188, 172, 0.74)", "center", "middle", 0.4f * s);
     {
-        const float cy = deck.y + 96.0f * s;
+        const float cy = deck.y + 64.0f * s;
         for (int i = 0; i <= 16; ++i) {
             const float phi = (-135.0f + float(i) * 270.0f / 16.0f) * kPi / 180.0f;
             const bool major = i % 4 == 0;
-            const float r0 = (major ? 23.0f : 25.0f) * s;
-            const float r1 = 28.0f * s;
+            const float r0 = (major ? 17.0f : 19.0f) * s;
+            const float r1 = 22.0f * s;
             drawLine(c, throttleCx + std::sin(phi) * r0, cy - std::cos(phi) * r0,
                      throttleCx + std::sin(phi) * r1, cy - std::cos(phi) * r1,
                      major ? "rgba(230, 221, 204, 0.56)" : "rgba(230, 221, 204, 0.27)", (major ? 0.9f : 0.7f) * s);
         }
-        const float kr = 19.0f * s;
+        const float kr = 14.0f * s;
         c.save();
         c.setShadowColor("rgba(0, 0, 0, 0.6)");
-        c.setShadowBlur(6.0f * s);
-        c.setShadowOffset(0.0f, 3.0f * s);
+        c.setShadowBlur(3.0f * s);
+        c.setShadowOffset(0.0f, 1.5f * s);
         CanvasGradient knob = c.createRadialGradient(throttleCx - kr * 0.35f, cy - kr * 0.4f, kr * 0.1f,
                                                       throttleCx, cy, kr);
         knob.addColorStop(0.0f, "#fdfaf2");
@@ -2435,22 +2376,22 @@ void Hud::Impl::drawCompactDeck(const HudFrame& f, bool orbit) {
         drawLine(c, throttleCx + std::sin(phi) * 2.0f * s, cy - std::cos(phi) * 2.0f * s,
                  throttleCx + std::sin(phi) * (kr * 0.76f), cy - std::cos(phi) * (kr * 0.76f), "#ef7a21", 1.7f * s);
         drawCircle(c, throttleCx, cy, 2.3f * s, "#3d3428");
-        drawText(c, std::to_string(roundLong(throttle * 100.0)) + "%", throttleCx, deck.y + 188.0f * s,
-                 "Barlow Condensed", 19.0f * s, 600, "#f1ebdf", "center", "middle", 0.3f * s);
+        drawText(c, std::to_string(roundLong(throttle * 100.0)) + "%", throttleCx, deck.y + 132.0f * s,
+                 "Barlow Condensed", 16.5f * s, 600, "#f1ebdf", "center", "middle", 0.3f * s);
     }
 
-    // Speed display and navball in the centre.
-    Rect speedRect{navCx - 78.0f * s, deck.y + 12.0f * s, 156.0f * s, 25.0f * s};
-    drawGlassWindow(c, speedRect, 3.0f * s, s, false);
-    drawCircle(c, speedRect.x + 9.0f * s, speedRect.y + speedRect.h * 0.5f, 1.8f * s,
+    // Speed display and navball in the right-hand panel.
+    Rect speedRect{navCx - 64.0f * s, navDeck.y + 8.0f * s, 128.0f * s, 20.0f * s};
+    drawGlassWindow(c, speedRect, 2.0f * s, s, false);
+    drawCircle(c, speedRect.x + 7.0f * s, speedRect.y + speedRect.h * 0.5f, 1.6f * s,
                orbit ? "#8cd0fb" : (f.spaceMode ? "#c9e8ff" : "#ff9d47"));
-    drawText(c, speedMode, speedRect.x + 15.0f * s, speedRect.y + speedRect.h * 0.53f, "IBM Plex Mono",
-             4.6f * s, 500, "rgba(196, 188, 173, 0.7)", "left", "middle", 0.3f * s);
-    drawText(c, fitText(c, formatSpeed(speed), "Barlow Condensed", 14.0f * s, 600, 92.0f * s),
-             speedRect.x + speedRect.w - 8.0f * s, speedRect.y + speedRect.h * 0.52f,
-             "Barlow Condensed", 14.0f * s, 600, "#ede7da", "right", "middle", 0.2f * s);
-    const float ballSize = 126.0f * s;
-    Rect ball{navCx - ballSize * 0.5f, deck.y + 42.0f * s, ballSize, ballSize};
+    drawText(c, speedMode, speedRect.x + 12.0f * s, speedRect.y + speedRect.h * 0.53f, "IBM Plex Mono",
+             4.2f * s, 500, "rgba(196, 188, 173, 0.7)", "left", "middle", 0.2f * s);
+    drawText(c, fitText(c, formatSpeed(speed), "Barlow Condensed", 12.5f * s, 600, 76.0f * s),
+             speedRect.x + speedRect.w - 6.0f * s, speedRect.y + speedRect.h * 0.52f,
+             "Barlow Condensed", 12.5f * s, 600, "#ede7da", "right", "middle", 0.2f * s);
+    const float ballSize = 100.0f * s;
+    Rect ball{navCx - ballSize * 0.5f, navDeck.y + 28.0f * s, ballSize, ballSize};
     {
         drawNavball(*navball, nav);
         const float ccx = navCx;
@@ -2458,8 +2399,8 @@ void Hud::Impl::drawCompactDeck(const HudFrame& f, bool orbit) {
         const float br = ball.w * 0.5f + 4.0f * s;
         c.save();
         c.setShadowColor("rgba(0, 0, 0, 0.55)");
-        c.setShadowBlur(7.0f * s);
-        c.setShadowOffset(0.0f, 3.0f * s);
+        c.setShadowBlur(4.0f * s);
+        c.setShadowOffset(0.0f, 2.0f * s);
         drawCircle(c, ccx, ccy, br + 1.8f * s, "rgba(2, 4, 5, 0.95)");
         c.restore();
         CanvasGradient ring = c.createLinearGradient(ccx - br, ccy - br, ccx + br, ccy + br);
@@ -2472,8 +2413,8 @@ void Hud::Impl::drawCompactDeck(const HudFrame& f, bool orbit) {
         c.arc(ccx, ccy, br, 0.0f, kTau);
         c.setFillStyle(ring);
         c.fill();
-        for (int i = 0; i < 40; ++i) {
-            const float a = float(i) * kTau / 40.0f;
+        for (int i = 0; i < 30; ++i) {
+            const float a = float(i) * kTau / 30.0f;
             drawLine(c, ccx + std::cos(a) * (br - 2.8f * s), ccy + std::sin(a) * (br - 2.8f * s),
                      ccx + std::cos(a) * (br - 0.8f * s), ccy + std::sin(a) * (br - 0.8f * s),
                      "rgba(20, 24, 26, 0.45)", 0.8f * s);
@@ -2487,33 +2428,33 @@ void Hud::Impl::drawCompactDeck(const HudFrame& f, bool orbit) {
         c.stroke();
     }
     drawText(c, "HDG " + formatHeading(attitude.hasHeading, attitude.headingDeg) + "  PITCH " +
-             formatSigned(attitude.pitchDeg) + "\xC2\xB0", navCx, deck.y + 182.0f * s, "IBM Plex Mono",
-             5.2f * s, 500, "rgba(215, 207, 192, 0.78)", "center", "middle", 0.1f * s);
+             formatSigned(attitude.pitchDeg) + "\xC2\xB0", navCx, navDeck.y + 136.0f * s, "IBM Plex Mono",
+             4.6f * s, 500, "rgba(215, 207, 192, 0.75)", "center", "middle", 0.1f * s);
 
     // SAS / RCS / mode chips.
     {
         const float chipGap = 4.0f * s;
-        const float chipH = 16.0f * s;
-        const float widths[3] = {38.0f * s, 38.0f * s, 62.0f * s};
+        const float chipH = 14.0f * s;
+        const float widths[3] = {34.0f * s, 34.0f * s, 58.0f * s};
         const float totalW = widths[0] + widths[1] + widths[2] + chipGap * 2.0f;
-        float x = navCx - totalW * 0.5f;
-        const float y = deck.y + 190.0f * s;
+        float x = deck.x + deck.w * 0.5f - totalW * 0.5f;
+        const float y = deck.y + 136.0f * s;
         for (int i = 0; i < 3; ++i) {
             Rect chip{x, y, widths[i], chipH};
-            fillRound(c, chip, 2.5f * s, "rgba(3, 6, 7, 0.7)");
-            strokeRound(c, chip, 2.5f * s, "rgba(255, 255, 255, 0.12)", 0.8f * s);
+            fillRound(c, chip, 2.0f * s, "rgba(3, 6, 7, 0.5)");
+            strokeRound(c, chip, 2.0f * s, "rgba(255, 255, 255, 0.10)", 0.8f * s);
             if (i < 2) {
                 const bool on = i == 0 ? sasOn : rcsOn;
-                drawCircle(c, chip.x + 7.0f * s, chip.y + chip.h * 0.5f, 1.6f * s,
+                drawCircle(c, chip.x + 6.0f * s, chip.y + chip.h * 0.5f, 1.4f * s,
                            on ? "#7df09a" : "rgba(108, 110, 105, 0.7)");
-                drawText(c, i == 0 ? "SAS" : "RCS", chip.x + 11.0f * s, chip.y + chip.h * 0.53f,
-                         "IBM Plex Mono", 4.6f * s, 500, "rgba(190, 182, 168, 0.7)", "left", "middle");
-                drawText(c, on ? "ON" : "OFF", chip.x + chip.w - 5.0f * s, chip.y + chip.h * 0.53f,
-                         "Barlow Condensed", 6.8f * s, 600, on ? "#e7f5e5" : "rgba(160, 154, 142, 0.72)",
+                drawText(c, i == 0 ? "SAS" : "RCS", chip.x + 10.0f * s, chip.y + chip.h * 0.53f,
+                         "IBM Plex Mono", 4.0f * s, 500, "rgba(190, 182, 168, 0.7)", "left", "middle");
+                drawText(c, on ? "ON" : "OFF", chip.x + chip.w - 4.0f * s, chip.y + chip.h * 0.53f,
+                         "Barlow Condensed", 6.2f * s, 600, on ? "#e7f5e5" : "rgba(160, 154, 142, 0.72)",
                          "right", "middle");
             } else {
-                drawText(c, fitText(c, sasMode, "IBM Plex Mono", 4.4f * s, 500, chip.w - 8.0f * s, 0.02f * 4.4f * s),
-                         chip.x + chip.w * 0.5f, chip.y + chip.h * 0.53f, "IBM Plex Mono", 4.4f * s, 500,
+                drawText(c, fitText(c, sasMode, "IBM Plex Mono", 3.8f * s, 500, chip.w - 6.0f * s, 0.02f * 3.8f * s),
+                         chip.x + chip.w * 0.5f, chip.y + chip.h * 0.53f, "IBM Plex Mono", 3.8f * s, 500,
                          orbit ? "#addcff" : "#ffc27e", "center", "middle");
             }
             x += widths[i] + chipGap;
@@ -2521,40 +2462,41 @@ void Hud::Impl::drawCompactDeck(const HudFrame& f, bool orbit) {
     }
 
     // Stage / engine action and key.
-    drawText(c, fitText(c, stageLabel, "IBM Plex Mono", 5.2f * s, 500, 96.0f * s, 0.05f * 5.2f * s),
-             stageCx, deck.y + 18.0f * s, "IBM Plex Mono", 5.2f * s, 500,
+    drawText(c, fitText(c, stageLabel, "IBM Plex Mono", 4.8f * s, 500, 90.0f * s, 0.04f * 4.8f * s),
+             stageCx, deck.y + 14.0f * s, "IBM Plex Mono", 4.8f * s, 500,
              "rgba(196, 188, 172, 0.74)", "center", "middle", 0.05f * 5.2f * s);
-    drawText(c, fitText(c, upper(stageAction), "Barlow Condensed", 12.4f * s, 600, 98.0f * s, 0.15f * 12.4f * s),
-             stageCx, deck.y + 44.0f * s, "Barlow Condensed", 12.4f * s, 600,
-             "#f1ebdf", "center", "middle", 0.15f * 12.4f * s);
-    drawText(c, fitText(c, upper(stageHint), "IBM Plex Mono", 4.4f * s, 500, 98.0f * s, 0.02f * 4.4f * s),
-             stageCx, deck.y + 62.0f * s, "IBM Plex Mono", 4.4f * s, 500,
+    drawText(c, fitText(c, upper(stageAction), "Barlow Condensed", 11.4f * s, 600, 92.0f * s, 0.12f * 11.4f * s),
+             stageCx, deck.y + 32.0f * s, "Barlow Condensed", 11.4f * s, 600,
+             "#f1ebdf", "center", "middle", 0.12f * 11.4f * s);
+    drawText(c, fitText(c, upper(stageHint), "IBM Plex Mono", 4.0f * s, 500, 92.0f * s, 0.02f * 4.0f * s),
+             stageCx, deck.y + 46.0f * s, "IBM Plex Mono", 4.0f * s, 500,
              "rgba(202, 194, 178, 0.64)", "center", "middle");
-    Rect key{stageCx - 48.0f * s, deck.y + 104.0f * s, 96.0f * s, 46.0f * s};
+    Rect key{stageCx - 44.0f * s, deck.y + 74.0f * s, 88.0f * s, 36.0f * s};
     const HudAction actionId = orbit ? HudAction::OrbitBurn : HudAction::Stage;
     const bool hover = isHover(actionId, -1);
     const bool pressed = isPressed(actionId, -1);
     if (stageEnabled) {
-        drawButtonFace(c, key, 4.0f * s, true, hover, pressed, blue, s);
+        drawButtonFace(c, key, 3.0f * s, true, hover, pressed, blue, s);
         drawText(c, stageButton, key.x + key.w * 0.5f, key.y + key.h * 0.53f, "Barlow Condensed",
-                 15.0f * s, 600, blue ? "#081a28" : "#261203", "center", "middle", 0.5f * s);
+                 13.0f * s, 600, blue ? "#081a28" : "#261203", "center", "middle", 0.4f * s);
         addButton(key, actionId);
     } else {
-        drawButtonFace(c, key, 4.0f * s, false, false, false, false, s);
+        drawButtonFace(c, key, 3.0f * s, false, false, false, false, s);
         drawText(c, "NO STAGES", key.x + key.w * 0.5f, key.y + key.h * 0.53f, "Barlow Condensed",
-                 11.0f * s, 600, "rgba(92, 83, 68, 0.6)", "center", "middle");
+                 9.5f * s, 600, "rgba(92, 83, 68, 0.6)", "center", "middle");
     }
 
-    // Abort / exit sits just above the deck, in easy thumb reach.
-    Rect danger{deck.x + deck.w - 133.0f * s, deck.y - 42.0f * s, 133.0f * s, 32.0f * s};
+    // Abort / exit sits just above the left-hand console, in easy thumb reach.
+    Rect danger{deck.x + deck.w - 110.0f * s, deck.y - 34.0f * s, 110.0f * s, 26.0f * s};
     if (orbit) {
-        // Orbit map is a small key above the deck on the opposite side.
-        Rect mapKey{deck.x, deck.y - 42.0f * s, 119.0f * s, 32.0f * s};
+        // Orbit map is a small key above the right-hand navball panel.
+        Rect mapKey{navDeck.x + (navDeck.w - 100.0f * s) * 0.5f, navDeck.y - 34.0f * s,
+                    100.0f * s, 26.0f * s};
         const bool mapHover = isHover(HudAction::OrbitMap, -1);
         const bool mapPressed = isPressed(HudAction::OrbitMap, -1);
-        drawButtonFace(c, mapKey, 4.0f * s, f.orbitMapMode, mapHover, mapPressed, f.orbitMapMode, s);
+        drawButtonFace(c, mapKey, 3.0f * s, f.orbitMapMode, mapHover, mapPressed, f.orbitMapMode, s);
         drawText(c, "M  ORBIT MAP", mapKey.x + mapKey.w * 0.5f, mapKey.y + mapKey.h * 0.52f,
-                 "Barlow Condensed", 11.0f * s, 600, "#241f17", "center", "middle", 0.4f * s);
+                 "Barlow Condensed", 9.5f * s, 600, "#241f17", "center", "middle", 0.3f * s);
         addButton(mapKey, HudAction::OrbitMap);
         drawDangerKey(danger, HudAction::OrbitExit, "EXIT ORBIT", true, true);
     } else {
@@ -2579,8 +2521,8 @@ void Hud::Impl::drawDangerKey(const Rect& r, HudAction action, const std::string
     }
     c.save();
     c.setShadowColor(orbit ? "rgba(32, 107, 150, 0.45)" : "rgba(190, 52, 28, 0.5)");
-    c.setShadowBlur((hover ? 11.0f : 7.0f) * s);
-    c.setShadowOffset(0.0f, 4.0f * s);
+    c.setShadowBlur((hover ? 7.0f : 4.0f) * s);
+    c.setShadowOffset(0.0f, 2.5f * s);
     CanvasGradient g = c.createLinearGradient(0.0f, face.y, 0.0f, face.y + face.h);
     if (orbit) {
         g.addColorStop(0.0f, hover ? "#7cbfe4" : "#659fbe");
@@ -2591,11 +2533,11 @@ void Hud::Impl::drawDangerKey(const Rect& r, HudAction action, const std::string
         g.addColorStop(0.45f, hover ? "#c04a31" : "#a93c25");
         g.addColorStop(1.0f, hover ? "#84301f" : "#702619");
     }
-    fillRoundGrad(c, face, 4.0f * s, g);
+    fillRoundGrad(c, face, 3.0f * s, g);
     c.restore();
-    strokeRound(c, face, 4.0f * s, "rgba(5, 7, 8, 0.78)", 1.0f * s);
+    strokeRound(c, face, 3.0f * s, "rgba(5, 7, 8, 0.78)", 1.0f * s);
     Rect inner{face.x + 1.5f * s, face.y + 1.4f * s, face.w - 3.0f * s, face.h - 2.8f * s};
-    strokeRound(c, inner, 3.0f * s, "rgba(255, 255, 255, 0.28)", 0.8f * s);
+    strokeRound(c, inner, 2.0f * s, "rgba(255, 255, 255, 0.28)", 0.8f * s);
     drawText(c, label, face.x + face.w * 0.5f, face.y + face.h * 0.53f,
              "Barlow Condensed", (compactKey ? 10.0f : 12.0f) * s, 600, "#fff3e2", "center", "middle", 0.8f * s);
     addButton(face, action);
@@ -2606,22 +2548,22 @@ void Hud::Impl::drawEvent(const HudFrame& f, float alpha, const std::string& tit
     if (f.resultOpen || alpha <= 0.001f || title.empty()) return;
     const float s = scale;
     Canvas2D& c = *canvas;
-    const float pad = (compact ? 10.0f : 28.0f) * s;
-    const float top = (compact ? 10.0f : 22.0f) * s;
-    const float w = compact ? std::max(180.0f * s, float(cssW) - pad * 2.0f) : 392.0f * s;
-    const float h = (compact ? 48.0f : 54.0f) * s;
-    const float y = compact ? top + 54.0f * s : top;
+    const float pad = (compact ? 8.0f : 16.0f) * s;
+    const float top = (compact ? 8.0f : 14.0f) * s;
+    const float w = compact ? std::max(160.0f * s, float(cssW) - pad * 2.0f) : 330.0f * s;
+    const float h = (compact ? 40.0f : 44.0f) * s;
+    const float y = compact ? top + 44.0f * s : top;
     Rect r{(float(cssW) - w) * 0.5f, y, w, h};
     const std::string kind = type;
     const bool danger = kind.find("crash") != std::string::npos || kind.find("fail") != std::string::npos;
     const bool blue = orbitStyle || kind.find("space") != std::string::npos || kind.find("orbit") != std::string::npos;
     c.save();
     c.setGlobalAlpha(clampf(alpha, 0.0f, 1.0f));
-    glassPanel(c, r, 5.0f * s, false, 3.5f * s, s, false);
+    glassPanel(c, r, 4.0f * s, false, 2.0f * s, s, false);
     Rect stripe{r.x + 11.0f * s, r.y + 11.0f * s, 2.4f * s, r.h - 22.0f * s};
     fillRound(c, stripe, 1.2f * s, danger ? "#ff6a4d" : (blue ? "#8ccfff" : "#ff9f48"));
-    const float titlePx = (compact ? 13.0f : 16.0f) * s;
-    const float detailPx = (compact ? 5.8f : 6.8f) * s;
+    const float titlePx = (compact ? 11.5f : 14.0f) * s;
+    const float detailPx = (compact ? 5.2f : 5.9f) * s;
     const float tx = r.x + 23.0f * s;
     const float maxW = r.w - 36.0f * s;
     drawText(c, fitText(c, upper(title), "Barlow Condensed", titlePx, 600, maxW, 0.7f * s),
@@ -2639,15 +2581,15 @@ void Hud::Impl::drawEvent(const HudFrame& f, float alpha, const std::string& tit
 void Hud::Impl::drawFlight(const HudFrame& f) {
     if (!f.hasFlight) return;
     const float s = scale;
-    const float pad = (compact ? 10.0f : 28.0f) * s;
-    const float top = (compact ? 10.0f : 22.0f) * s;
+    const float pad = (compact ? 8.0f : 16.0f) * s;
+    const float top = (compact ? 8.0f : 14.0f) * s;
     drawMissionClock(f, false);
     drawStageStack(f);
     if (f.spaceMode && !compact) drawSpacePanel(f);
     else drawDataPanel(f, false);
     if (!compact) {
-        Rect abortKey{pad, top + (66.0f + 12.0f + 194.0f + 10.0f) * s, 170.0f * s, 30.0f * s};
-        drawDangerKey(abortKey, HudAction::Abort, "ABORT TO PAD", false, false);
+        Rect abortKey{pad, top + (42.0f + 6.0f + 120.0f + 6.0f) * s, 110.0f * s, 24.0f * s};
+        drawDangerKey(abortKey, HudAction::Abort, "ABORT TO PAD", false, true);
     }
     drawEvent(f, f.flightEventAlpha, f.flightEventTitle, f.flightEventDetail, f.flightEventType, false);
     drawLowerDeck(f, false);
@@ -2656,13 +2598,13 @@ void Hud::Impl::drawFlight(const HudFrame& f) {
 void Hud::Impl::drawOrbit(const HudFrame& f) {
     if (!f.orbit) return;
     const float s = scale;
-    const float pad = (compact ? 10.0f : 28.0f) * s;
-    const float top = (compact ? 10.0f : 22.0f) * s;
+    const float pad = (compact ? 8.0f : 16.0f) * s;
+    const float top = (compact ? 8.0f : 14.0f) * s;
     drawMissionClock(f, true);
     drawDataPanel(f, true);
     if (!compact) {
-        Rect exitKey{pad, top + (66.0f + 12.0f) * s, 190.0f * s, 30.0f * s};
-        drawDangerKey(exitKey, HudAction::OrbitExit, "EXIT ORBIT CONTROL", true, false);
+        Rect exitKey{pad, top + (42.0f + 6.0f) * s, 130.0f * s, 24.0f * s};
+        drawDangerKey(exitKey, HudAction::OrbitExit, "EXIT ORBIT CONTROL", true, true);
     }
     drawEvent(f, f.orbitEventAlpha, f.orbitEventTitle, f.orbitEventDetail, f.orbitEventType, true);
     drawLowerDeck(f, true);
@@ -2676,7 +2618,7 @@ void Hud::Impl::drawResult(const HudFrame& f) {
     blocks.clear();
     const Rect full{0.0f, 0.0f, float(cssW), float(cssH)};
     addBlock(full);
-    c.setFillStyle("rgba(1, 3, 4, 0.68)");
+    c.setFillStyle("rgba(1, 3, 4, 0.55)");
     c.fillRect(0.0f, 0.0f, float(cssW), float(cssH));
 
     const bool success = f.resultSuccess;
@@ -2685,35 +2627,34 @@ void Hud::Impl::drawResult(const HudFrame& f) {
     const std::string body = success
         ? "Long Ascent 07 crossed 100 km above Meridian Launch Complex. The flight is held for review."
         : (f.resultDetail.empty() ? "Long Ascent 07 did not complete the ascent." : f.resultDetail);
-    const float cardW = (compact ? float(cssW) - 20.0f * s : 640.0f * s);
-    const float rim = (compact ? 6.0f : 8.0f) * s;
-    const float innerPad = (compact ? 16.0f : 22.0f) * s;
-    const float titlePx = (compact ? 32.0f : 42.0f) * s;
-    const float bodyPx = (compact ? 10.5f : 12.2f) * s;
+    const float cardW = (compact ? float(cssW) - 16.0f * s : 540.0f * s);
+    const float rim = 3.0f * s;
+    const float innerPad = (compact ? 12.0f : 16.0f) * s;
+    const float titlePx = (compact ? 28.0f : 36.0f) * s;
+    const float bodyPx = (compact ? 9.5f : 11.0f) * s;
     const float bodyMaxW = cardW - rim * 2.0f - innerPad * 2.0f;
     const std::vector<std::string> lines = wrapText(c, body, "Barlow", bodyPx, 500, bodyMaxW, 2);
     const float lineH = bodyPx * 1.35f;
-    const float kickerH = 20.0f * s;
-    const float statsH = (compact ? 144.0f : 78.0f) * s;
-    const float buttonH = (compact ? 44.0f : 44.0f) * s;
-    const float statsGap = 16.0f * s;
-    const float buttonGap = 16.0f * s;
+    const float kickerH = 18.0f * s;
+    const float statsH = (compact ? 128.0f : 68.0f) * s;
+    const float buttonH = 38.0f * s;
+    const float statsGap = 12.0f * s;
+    const float buttonGap = 12.0f * s;
     const float cardH = rim * 2.0f + innerPad * 2.0f + kickerH + 6.0f * s + titlePx * 1.06f + 8.0f * s +
                         float(lines.size()) * lineH + statsGap + statsH + buttonGap + buttonH + 4.0f * s;
     Rect card{(float(cssW) - cardW) * 0.5f, (float(cssH) - cardH) * 0.5f, cardW, cardH};
-    glassPanel(c, card, (compact ? 9.0f : 13.0f) * s, true, rim, s, true);
-    drawBottomLip(c, card, (compact ? 9.0f : 13.0f) * s, s);
+    glassPanel(c, card, 8.0f * s, true, rim, s, false);
 
     const float x = card.x + rim + innerPad;
     float y = card.y + rim + innerPad;
     // Kicker badge.
-    const float kickerPx = (compact ? 6.2f : 7.8f) * s;
-    const float kickW = textWidth(c, kicker, "IBM Plex Mono", kickerPx, 500, 0.08f * kickerPx) + 24.0f * s;
+    const float kickerPx = (compact ? 5.4f : 6.6f) * s;
+    const float kickW = textWidth(c, kicker, "IBM Plex Mono", kickerPx, 500, 0.06f * kickerPx) + 18.0f * s;
     Rect kb{x, y, kickW, kickerH};
-    fillRound(c, kb, 3.0f * s, success ? "rgba(255, 132, 42, 0.9)" : "rgba(206, 67, 43, 0.9)");
-    drawCircle(c, kb.x + 9.0f * s, kb.y + kb.h * 0.5f, 2.1f * s, "rgba(29, 12, 3, 0.8)");
-    drawText(c, kicker, kb.x + 16.0f * s, kb.y + kb.h * 0.52f, "IBM Plex Mono", kickerPx, 500,
-             "#241203", "left", "middle", 0.08f * kickerPx);
+    fillRound(c, kb, 2.0f * s, success ? "rgba(255, 132, 42, 0.9)" : "rgba(206, 67, 43, 0.9)");
+    drawCircle(c, kb.x + 7.0f * s, kb.y + kb.h * 0.5f, 1.7f * s, "rgba(29, 12, 3, 0.8)");
+    drawText(c, kicker, kb.x + 12.0f * s, kb.y + kb.h * 0.52f, "IBM Plex Mono", kickerPx, 500,
+             "#241203", "left", "middle", 0.06f * kickerPx);
     y += kickerH + 6.0f * s;
     drawText(c, title, x, y + titlePx * 0.54f, "Barlow Condensed", titlePx, 600, "#f4efe3",
              "left", "middle", 0.3f * s);
@@ -2733,21 +2674,21 @@ void Hud::Impl::drawResult(const HudFrame& f) {
         {"MAX Q", formatFixed(f.summary.maxQ / 1000.0, 1) + " kPa", 5},
     };
     const float statW = bodyMaxW / (compact ? 2.0f : 4.0f);
-    const float statRowH = (compact ? 66.0f : 74.0f) * s;
+    const float statRowH = (compact ? 60.0f : 64.0f) * s;
     for (int i = 0; i < 4; ++i) {
         const int col = compact ? i % 2 : i;
         const int row = compact ? i / 2 : 0;
         const float sx = x + float(col) * statW;
         const float sy = y + float(row) * statRowH;
-        drawText(c, stats[i].label, sx, sy + 10.0f * s, "IBM Plex Mono", 6.0f * s, 500,
-                 "rgba(190, 181, 165, 0.66)", "left", "middle", 0.6f * s);
-        drawNixieBank(c, sx + statW - 8.0f * s, sy + 20.0f * s, 12.0f * s, 23.0f * s,
+        drawText(c, stats[i].label, sx, sy + 8.0f * s, "IBM Plex Mono", 5.4f * s, 500,
+                 "rgba(190, 181, 165, 0.66)", "left", "middle", 0.4f * s);
+        drawNixieBank(c, sx + statW - 6.0f * s, sy + 15.0f * s, 10.0f * s, 20.0f * s,
                       stats[i].raw, stats[i].width, true, s);
     }
     y += statsH + buttonGap;
 
     // Actions.
-    const float gap = 12.0f * s;
+    const float gap = 10.0f * s;
     if (success) {
         const float bw = (bodyMaxW - gap) * 0.5f;
         Rect cont{x, y, bw, buttonH};
@@ -2778,12 +2719,12 @@ void Hud::Impl::drawResult(const HudFrame& f) {
 void Hud::Impl::drawToast(const HudFrame& f) {
     if (f.toastAlpha <= 0.0f || f.toastText.empty()) return;
     const float s = scale;
-    const float w = std::min(float(cssW) - 40.0f * s, 360.0f * s);
-    const float h = 26.0f * s;
-    Rect r{(float(cssW) - w) * 0.5f, 90.0f * s, w, h};
-    fillRound(*canvas, r, 4.0f * s, "rgba(5, 8, 10, 0.82)");
-    strokeRound(*canvas, r, 4.0f * s, "rgba(255, 167, 90, 0.25)", 1.0f * s);
-    drawText(*canvas, f.toastText, r.x + r.w * 0.5f, r.y + r.h * 0.5f, "Barlow", 11.5f * s, 500,
+    const float w = std::min(float(cssW) - 32.0f * s, 300.0f * s);
+    const float h = 22.0f * s;
+    Rect r{(float(cssW) - w) * 0.5f, 70.0f * s, w, h};
+    fillRound(*canvas, r, 3.0f * s, "rgba(5, 8, 10, 0.36)");
+    strokeRound(*canvas, r, 3.0f * s, "rgba(255, 167, 90, 0.16)", 0.8f * s);
+    drawText(*canvas, f.toastText, r.x + r.w * 0.5f, r.y + r.h * 0.5f, "Barlow", 9.5f * s, 500,
              rgba(235, 227, 211, f.toastAlpha), "center", "middle");
 }
 

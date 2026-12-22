@@ -238,7 +238,7 @@
 
   function missingWebGPUMessage() {
     const localHint = (location.protocol === 'file:')
-      ? ' This page was opened directly from disk, which usually disables WebGPU. Run ./serve.sh in the project folder and open http://localhost:8080 instead.'
+      ? ' This page was opened directly from disk, which usually disables WebGPU. Run ./serve.sh in the project folder and open http://localhost:8081 instead.'
       : ' Try a recent Chrome, Edge, Safari or Firefox with hardware acceleration enabled.';
     return 'This browser does not expose the WebGPU API.' + localHint;
   }

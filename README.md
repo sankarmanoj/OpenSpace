@@ -13,8 +13,8 @@ The demo runs on **Pookoo**, a compact, dependency-free C++20 game engine built 
 ## Run it
 
 ```bash
-./serve.sh                 # http://localhost:8080
-# ./serve.sh 8081          # or choose another port
+./serve.sh                 # http://localhost:8081
+# ./serve.sh 8082          # or choose another port
 ```
 
 Open the URL in a current WebGPU-capable browser (Chrome, Edge, or a recent Safari/Firefox with WebGPU and hardware acceleration enabled). `web/` is a complete static application with the prebuilt WASM module, so there is no npm install and no build needed just to run it. WebGPU requires a secure context, so use `http://localhost`, not a `file://` URL.
@@ -28,7 +28,7 @@ To rebuild the engine and game from the C++ sources:
 
 The first build downloads the emdawnwebgpu port into the repository's `.emcache/`. The page versions the generated loader and WASM per load, so a normal reload picks up a rebuild rather than cached bytes.
 
-The interface starts in **Hero** view of Meridian Launch Complex with the camera drifting slowly. Every visible control is painted by the game engine into the WebGPU frame; the page itself contains only the canvas, font declarations, Earth-map preloads and the Emscripten loader. Use the in-engine scene keys, camera dock and top control rack to choose cameras, change quality, hold the scene clock or hide the interface. To launch, click **Launch Long Ascent 07** on the mission plate and press **Space** to ignite stage 1 — see [Manual launch](#manual-launch). To jump straight into the second scene, use the **Meridian | Orbit** key or open `http://localhost:8080/?scene=orbit`; see [Rocket Pod in Orbit](#rocket-pod-in-orbit). Both scenes run at 60 fps at 1920×1200 on the High preset at 1× device pixel ratio on an Apple M3 Pro in headless Chrome.
+The interface starts in **Hero** view of Meridian Launch Complex with the camera drifting slowly. Every visible control is painted by the game engine into the WebGPU frame; the page itself contains only the canvas, font declarations, Earth-map preloads and the Emscripten loader. Use the in-engine scene keys, camera dock and top control rack to choose cameras, change quality, hold the scene clock or hide the interface. To launch, click **Launch Long Ascent 07** on the mission plate and press **Space** to ignite stage 1 — see [Manual launch](#manual-launch). To jump straight into the second scene, use the **Meridian | Orbit** key or open `http://localhost:8081/?scene=orbit`; see [Rocket Pod in Orbit](#rocket-pod-in-orbit). Both scenes run at 60 fps at 1920×1200 on the High preset at 1× device pixel ratio on an Apple M3 Pro in headless Chrome.
 
 ### In-engine instrument interface
 
@@ -38,23 +38,23 @@ HUD, no HTML button, no CSS skin and no UI JavaScript runtime. Every panel,
 Nixie tube, knob, meter, dialog and hit region is drawn in C++ by the
 `game::Hud` library and composited by Pookoo's final WebGPU overlay pass.
 
-The cockpit uses a **light brushed-aluminum chassis rim over dark smoked glass**,
-ivory keys and knobs, warm Nixie numerals and orange for the primary action;
-blue identifies orbital control and red marks abort or failure. The front-panel
-logic takes its cue from the Braun T1000 reference: one deep display window,
-ordered controls and a single highlighted action. Large faces stay smooth and
-the metal grain is confined to the silver rims, so nothing looks like a texture
-stretched over a card.
+The HUD is deliberately minimal: small, translucent dark plates with hairline
+edges, ivory keys and knobs, warm Nixie numerals and orange for the primary
+action; blue identifies orbital control and red marks abort or failure. The
+plates are sized to their content and the lower centre of the frame stays
+clear, so the 3D scene remains the subject.
 
-- **Explore plate** — a dark mission plate with a framed range clock, printed
+- **Explore plate** — a compact translucent mission plate with a range clock,
   tuner scale, annunciator badge, briefing and launch/pilot key.
-- **Top control rack** — scene keys, a green tuning-eye signal window, camera
+- **Top control rack** — a compact rack with scene keys, a green tuning-eye signal window, camera
   drift, graphics knob, pause, fullscreen and hide; in flight/orbit it reduces
   to the signal lens and the essential hold/hide keys.
 - **Flight HUD** — mission clock and phase, a three-row staging rack, a Nixie
   flight-data bank (which becomes a ballistic **trajectory** panel above 70 km)
-  and a lower instrument deck with a rotary throttle, silver-bezelled navball,
-  analog G meter and orange stage key.
+  and a split lower console: the bottom-left panel carries the rotary throttle,
+  analog G meter, orange stage key and SAS/RCS/mode chips, while the
+  bottom-right panel carries the silver-bezelled navball with speed above and
+  heading/pitch below. The bottom centre stays clear.
 - **Orbit HUD** — the same visual language with a blue thrust instrument,
   orbit map and engine keys, and orbital data.
 - **Result, events and compact layout** — a full engine-painted event banner,
@@ -72,8 +72,8 @@ architecture, material rules, component list and research notes in
 
 ![In-engine flight HUD](docs/ui/flight.png)
 
-*Flight HUD — Nixie telemetry, engine-drawn framing, rotary throttle, navball,
-analog G meter and staging key.*
+*Flight HUD — compact translucent plates, Nixie telemetry, rotary throttle,
+navball, analog G meter and staging key.*
 
 ### Exploring the complex
 
@@ -136,11 +136,11 @@ Long Ascent 07 is split into three dynamic stage groups — two side boosters, a
 | **2** | Jettisons both side boosters as falling debris |
 | **3** | Separates the core stage, ignites the upper-stage engine and continues on the remaining stack |
 
-The in-engine HUD follows the Kerbal Space Program instrument-cluster layout: a Nixie mission clock and phase at the top-left, a staging stack down the left with per-stage delta-v and propellant, a flight-data bank on the right, and a lower instrument deck with a rotary throttle, a bezel-mounted navball (speed above, heading/pitch below, prograde/retrograde markers, SAS/RCS indicators), an analog G meter and the next-stage key. Altitude, vertical speed, downrange distance, TWR, mass, max Q, mission time, SAS state and the current SAS mode stay in view; above 70 km the right-hand bank becomes a ballistic-profile trajectory panel with estimated apogee and time to it. Engine plumes are additive, while the exhaust trail and pad cloud are dynamic particle systems.
+The in-engine HUD follows the Kerbal Space Program instrument-cluster layout: a Nixie mission clock and phase at the top-left, a staging stack down the left with per-stage delta-v and propellant, a flight-data bank on the right, and a split lower console pinned to the bottom corners. The bottom-left console holds the rotary throttle, analog G meter, next-stage key and SAS/RCS/mode chips; the bottom-right console holds the bezel-mounted navball (speed above, heading/pitch below, prograde/retrograde markers), leaving the bottom centre clear. Altitude, vertical speed, downrange distance, TWR, mass, max Q, mission time, SAS state and the current SAS mode stay in view; above 70 km the right-hand bank becomes a ballistic-profile trajectory panel with estimated apogee and time to it. Engine plumes are additive, while the exhaust trail and pad cloud are dynamic particle systems.
 
 Above 6 km the flight hands the view over to a KSP-style scaled-space planet. The local Meridian scenery and sea are grouped, fogged into a blue veil and hidden; a procedural 600 km globe takes over with land, ocean and cloud detail, a limb-relative air glow and — once the camera is above the 70 km atmosphere — an additive atmosphere shell. The low cloud deck is real volumetric geometry a couple of kilometres up, so the rocket climbs into and out of it before the hand-off; the local deck then retires with the terrain as the sky turns a deeper blue and fades into the procedural star field. The same 600 km radius drives the flight model's gravity falloff.
 
-At 70 km the right-hand flight-data bank is replaced by an exo-atmospheric trajectory instrument: a ballistic profile chart with the planet limb, atmosphere, 100 km target, current position and estimated apogee, plus altitude, vertical speed, an apogee estimate, time to apogee, engine state and mass. The mission clock, staging stack and lower control deck remain live. The apogee and time-to-apogee readouts are vertical ballistic estimates under the 600 km planet's gravity (assuming engines are cut), not orbital elements.
+At 70 km the right-hand flight-data bank is replaced by an exo-atmospheric trajectory instrument: a ballistic profile chart with the planet limb, atmosphere, 100 km target, current position and estimated apogee, plus altitude, vertical speed, an apogee estimate, time to apogee, engine state and mass. The mission clock, staging stack and split lower control console remain live. The apogee and time-to-apogee readouts are vertical ballistic estimates under the 600 km planet's gravity (assuming engines are cut), not orbital elements.
 
 | | |
 | --- | --- |
@@ -158,9 +158,9 @@ The current objective is to cross the **100 km space line**, not to enter orbit.
 The second scene is a self-contained low-Earth-orbit diorama. Open it with the **Meridian | Orbit** key in the engine HUD or straight from a link:
 
 ```text
-http://localhost:8080/?scene=orbit
-http://localhost:8080/?scene=orbit&preset=limb
-http://localhost:8080/?scene=orbit&preset=pod&hud=0&auto=0&paused=1
+http://localhost:8081/?scene=orbit
+http://localhost:8081/?scene=orbit&preset=limb
+http://localhost:8081/?scene=orbit&preset=pod&hud=0&auto=0&paused=1
 ```
 
 The pod hangs 40 km above the planet. Outside control mode, drag to orbit the camera, scroll to zoom, and use the **Orbit · Limb · Pod · Planet · Terminator · Map** camera keys (keys **1–6**) for the six framings. The **Launch** key is hidden in space; **Pilot RP-01** takes its place. The scene keys, graphics knob, drift toggle, hold and hide controls work as they do at Meridian. The pod rolls slowly, the Earth turns beneath it, the weather drifts relative to the surface, the navigation strobe pulses and the terminator carries the Black Marble city lights into view.
@@ -186,7 +186,7 @@ Click **Pilot RP-01** to take manual control. The camera pulls back to a control
 
 ### Flying RP-01
 
-While the orbit HUD is up, the pod uses the instrument-cluster layout from the launch flight: rotary throttle, bezel-mounted navball, engine key, orbit data and engine-painted event banners. The camera still orbits with drag, wheel and double-click, so every angle of the pod remains inspectable during a burn.
+While the orbit HUD is up, the pod uses the split instrument-cluster layout from the launch flight: bottom-left rotary throttle, thrust gauge and engine key, bottom-right bezel-mounted navball, plus orbit data and engine-painted event banners. The camera still orbits with drag, wheel and double-click, so every angle of the pod remains inspectable during a burn.
 
 | Input | Action |
 | --- | --- |
@@ -426,22 +426,22 @@ The browser test harnesses need Node 22+ (for the built-in WebSocket) and Google
 
 ```bash
 ./game/build.sh
-./serve.sh 8080 &
+./serve.sh 8081 &
 node tools/geometry_audit.mjs
-node tools/hud_e2e.mjs http://127.0.0.1:8080/
+node tools/hud_e2e.mjs http://127.0.0.1:8081/
 # 39/39 checks: engine-painted buttons clicked at their recorded centres — scene switch,
 # camera keys, drift, quality, pause, hide/restore, launch, stage, abort, orbit pilot,
 # orbit map, engine burn, orbit exit, result dialog, continue, keyboard hide, HiDPI
 # texture resolution and zero console errors.
-node tools/long_ascent_e2e.mjs http://127.0.0.1:8080/
+node tools/long_ascent_e2e.mjs http://127.0.0.1:8081/
 # 27/27 checks: presets + transitions, pointer drag orbit, wheel zoom, hold/resume clock,
 # HUD hide/restore, keyboard shortcuts, quality cycle, settled frame rate and no errors.
-node tools/orbit_e2e.mjs http://127.0.0.1:8080/
+node tools/orbit_e2e.mjs http://127.0.0.1:8081/
 # 64/64 checks: scene switch, orbit camera keys and 1–6, pointer orbit, wheel zoom,
 # double-click recentre, full-orbit map key and pilot map toggle, Pilot RP-01 entry,
 # control HUD state, SAS prograde alignment, main-engine burn and cutoff, RCS, SAS modes,
 # manual attitude, time warp, orbit reset, exit framing, return to Meridian, direct deep link.
-node tools/launch_e2e.mjs http://127.0.0.1:8080/
+node tools/launch_e2e.mjs http://127.0.0.1:8081/
 # 53/53 checks: launch control, Space ignition, KSP attitude/throttle/SAS/RCS keys,
 # booster + core staging, reset, full 360° flight-camera orbit, a fast-forwarded 100 km
 # ascent with result/continue, the scaled-space hand-off, crash result and no errors.
@@ -450,8 +450,8 @@ node tools/launch_e2e.mjs http://127.0.0.1:8080/
 For arbitrary screenshots, deep-link inspection or quick experiments:
 
 ```bash
-node tools/cdp_pookoo.mjs --url http://127.0.0.1:8080/ --out test/hero.png --wait 3000
-node tools/cdp_pookoo.mjs --url 'http://127.0.0.1:8080/?preset=tower&hud=0&auto=0&paused=1' \
+node tools/cdp_pookoo.mjs --url http://127.0.0.1:8081/ --out test/hero.png --wait 3000
+node tools/cdp_pookoo.mjs --url 'http://127.0.0.1:8081/?preset=tower&hud=0&auto=0&paused=1' \
   --width 1920 --height 1200 --out test/tower.png --wait 2500
 ```
 

@@ -76,14 +76,14 @@ for the orbit scene.
 
 ## Tests
 
-From the repository root, with a server on port 8080:
+From the repository root, with a server on port 8081:
 
 ```bash
-./serve.sh 8080 &
-node tools/hud_e2e.mjs http://127.0.0.1:8080/           # engine HUD actions and hit regions
-node tools/long_ascent_e2e.mjs http://127.0.0.1:8080/   # camera, pause, hide, quality, input
-node tools/orbit_e2e.mjs http://127.0.0.1:8080/         # orbit, map, control, deep link
-node tools/launch_e2e.mjs http://127.0.0.1:8080/        # launch, flight, staging, result
+./serve.sh 8081 &
+node tools/hud_e2e.mjs http://127.0.0.1:8081/           # engine HUD actions and hit regions
+node tools/long_ascent_e2e.mjs http://127.0.0.1:8081/   # camera, pause, hide, quality, input
+node tools/orbit_e2e.mjs http://127.0.0.1:8081/         # orbit, map, control, deep link
+node tools/launch_e2e.mjs http://127.0.0.1:8081/        # launch, flight, staging, result
 node tools/geometry_audit.mjs                           # native geometry audit
 ```
 

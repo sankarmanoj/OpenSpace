@@ -7,11 +7,10 @@ CSS skin and no UI JavaScript. Every visible control, readout, dialog and HUD
 layer is painted in C++ and composited inside the WebGPU frame.
 
 The HUD is deliberately a piece of **cockpit instrumentation** rather than a
-web dashboard. It follows the front-panel logic of the Braun T1000 reference:
-one deep smoked display, ordered ivory controls, a single orange action and a
-light brushed-aluminum chassis edge. The face of the game instruments is dark
-so they sit over a bright 3D scene; the warmth comes from the Nixie tubes,
-ivory knobs and orange keys.
+web dashboard, following the front-panel logic of the Braun T1000 reference.
+The skin is intentionally minimal: plates are small translucent dark backplates
+with hairline edges, the control faces stay solid for affordance, and as much
+of the scene as possible is left uncovered.
 
 ![In-engine flight HUD](ui/flight.png)
 
@@ -26,13 +25,13 @@ canvas's native resolution rather than upscaled from a smaller HUD bitmap.*
 
 ## Device language
 
-1. **Light metal is the frame; dark glass is the instrument.** The primary
-   mission plate and the lower console are satin black with a narrow brushed
-   aluminum rim. Keys, knobs and the stage control are ivory; selected controls
-   and primary actions are orange. Blue is reserved for the orbital scene and
-   red for abort / flight failure.
+1. **The scene is the frame; the HUD is a light transparent layer.** Plates are
+   small translucent dark backplates with hairline edges rather than solid
+   metal casings. Keys, knobs and the stage control keep solid ivory faces;
+   selected controls and primary actions are orange. Blue is reserved for the
+   orbital scene and red for abort / flight failure.
 2. **One readout window, many channels.** Desktop flight data is a single
-   smoked glass bank with six fixed-width Nixie channels. Values pad with
+   compact readout bank with six fixed-width Nixie channels. Values pad with
    leading zeroes so the digits do not jump as they change. Non-numeric states
    (`ESCAPE`, `—`) fall back to a lit word window instead of pretending to be
    tubes.
@@ -40,11 +39,10 @@ canvas's native resolution rather than upscaled from a smaller HUD bitmap.*
    with an orange index; the G gauge is a small moving-coil meter with a cream
    face; the navball is a real bezel-mounted ball; the stage control is a
    large orange throw-key. The quality selector is a rotating ivory knob.
-4. **Physical details carry the scale.** Bevels, socket bands, glass
-   reflections, tube shadows, bezel screws, printed scales and a tuning-eye
-   signal lamp explain the hierarchy without turning every surface into a
-   texture. Large faces stay smooth; fine metal strands are confined to the
-   silver rims.
+4. **Detail stays inside the controls.** Bevels, tube shadows, the navball
+   bezel, printed scales and a tuning-eye signal lamp are kept to the few
+   controls that earn them. Panels themselves carry no screws, metal casing or
+   stretched texture.
 5. **Game first.** The page never overlays HTML cards or toolbars. HUD
    interaction uses hit regions recorded while the engine paints; the same
    regions drive mouse and touch input. The layout is responsive: the desktop
@@ -52,12 +50,12 @@ canvas's native resolution rather than upscaled from a smaller HUD bitmap.*
 
 ## What is on screen
 
-- **Top chrome** — dark metal/labeled rack with scene keys (`SCENE`), a green
+- **Top chrome** — compact translucent rack with scene keys (`SCENE`), a green
   tuning-eye signal display, camera drift toggle, graphics knob, pause,
   fullscreen and hide keys. In flight/orbit control the rack reduces to the
   status lens plus pause, fullscreen and hide.
-- **Explore plate** — dark glass mission card with a light brushed aluminum
-  frame, a smoked **range/orbit clock** Nixie window, printed tuner scale,
+- **Explore plate** — compact translucent mission card with a
+  **range/orbit clock** Nixie window, tuner scale,
   status annunciator, headline, briefing and the orange launch / blue orbit
   pilot key. The range clock follows scene time.
 - **Flight data bank** — six Nixie channels (altitude, vertical speed,
@@ -68,16 +66,19 @@ canvas's native resolution rather than upscaled from a smaller HUD bitmap.*
   apoapsis estimate and time-to-apoapsis.
 - **Staging rack** — three fixed stage rows with ideal delta-v, propellant
   bars, spend/active states and the vehicle total.
-- **Lower deck** — the instrument console. From left to right: rotary
-  throttle with printed 270° scale and ivory knob; bezel-mounted navball with
-  speed display above and heading/pitch plus SAS/RCS/mode chips below; analog
-  G meter; stage/engine control with a large throw-key. Orbit control uses the
-  same deck with a blue thrust instrument and engine key.
+- **Lower console** — split across the bottom corners so the bottom centre
+  stays clear. The bottom-left panel carries the rotary throttle with printed
+  270° scale and ivory knob, analog G meter, stage/engine control with a large
+  throw-key, and SAS/RCS/mode chips. The bottom-right panel carries the
+  bezel-mounted navball with the speed display above and heading/pitch below.
+  Orbit control uses the same panels with a blue thrust instrument and engine
+  key.
 - **Events and result** — an in-engine annunciator banner for launch events
   and a full-screen modal result card with flight statistics and action keys.
-- **Compact layout** — a full-width lower deck with a smaller knob, ball and
-  G/engine key, plus floating map/exit or abort keys. The top rack and mission
-  clock stay, while secondary banks are hidden to keep the scene visible.
+- **Compact layout** — a two-panel lower deck with a smaller knob and engine
+  key on the left and the smaller navball on the right, plus floating
+  map/exit or abort keys. The top rack and mission clock stay, while secondary
+  banks are hidden to keep the scene visible.
 
 ## Architecture
 
@@ -162,14 +163,14 @@ debug hook exposes `hudButtons()` (painted button rectangles and action names),
 
 ## Verification
 
-With `./serve.sh 8080` running:
+With `./serve.sh 8081` running:
 
 ```bash
 ./game/build.sh
-node tools/hud_e2e.mjs http://127.0.0.1:8080/
-node tools/long_ascent_e2e.mjs http://127.0.0.1:8080/
-node tools/orbit_e2e.mjs http://127.0.0.1:8080/
-node tools/launch_e2e.mjs http://127.0.0.1:8080/
+node tools/hud_e2e.mjs http://127.0.0.1:8081/
+node tools/long_ascent_e2e.mjs http://127.0.0.1:8081/
+node tools/orbit_e2e.mjs http://127.0.0.1:8081/
+node tools/launch_e2e.mjs http://127.0.0.1:8081/
 ```
 
 `hud_e2e.mjs` clicks the painted buttons at their recorded centres: scene
