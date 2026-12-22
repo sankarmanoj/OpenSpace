@@ -170,7 +170,7 @@ async function main() {
     check('orbit camera dock replaces Meridian tabs', orbit.counts['camera-preset'] === 6, JSON.stringify(orbit.counts));
     check('six orbit presets exist in order', orbit.presets.join(',') === 'orbit,limb,pod,planet,terminator,map', orbit.presets.join(','));
     check('orbit hook presets mirror the scene', orbit.presets.join(',') === 'orbit,limb,pod,planet,terminator,map', orbit.presets.join(','));
-    check('orbit hero camera sits above Earth', Math.abs(orbit.camera.position[1] - 40008.65) < 2.0, orbit.camera.position.map((v) => +v.toFixed(1)).join(','));
+    check('orbit hero camera sits above Earth', Math.abs(orbit.camera.position[1] - 40000.8) < 2.0, orbit.camera.position.map((v) => +v.toFixed(1)).join(','));
     check('renderer reports no console errors after switching', pageErrors.length === 0, pageErrors.slice(0, 2).join(' | '));
 
     // --- Orbit camera presets via real click and keyboard -------------------

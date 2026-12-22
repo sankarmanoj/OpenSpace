@@ -166,7 +166,10 @@ NeridPlanet::NeridPlanet(bool visible, bool procedural) : Object("planet-view") 
     Material* atmosphereMat = material("nerid-atmosphere")
         .shader("atmosphere").color("#9dc8ff").transparent(true).opacity(1.0f)
         .shadows(false, false).build();
-    Mesh* atmosphere = new Mesh(new Geometry(sphereGeometry(PLANET_RADIUS + PLANET_ATMOSPHERE, 128, 64)), atmosphereMat,
+    // The additive shell is deliberately drawn from its inside (the far
+    // hemisphere). With back-face culling that leaves only the halo outside
+    // the planet's silhouette instead of a glow washing over the continents.
+    Mesh* atmosphere = new Mesh(new Geometry(invertGeometry(sphereGeometry(PLANET_RADIUS + PLANET_ATMOSPHERE, 128, 64))), atmosphereMat,
         "nerid-atmosphere-shell", false, false, false, false);
     atmosphere->position = {0.0f, -PLANET_RADIUS, 0.0f};
     atmosphere->rotation = {-PI / 2.0f, 0.0f, 0.0f};

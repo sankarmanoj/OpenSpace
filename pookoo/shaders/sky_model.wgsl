@@ -188,13 +188,15 @@ fn skyRadianceClear(rdIn: vec3<f32>, cfg: SkyConfig) -> vec3<f32> {
   let rd = normalize(rdIn);
   var col = skyGradient(rd, cfg);
 
-  // Sun disc with limb darkening.
+  // Sun disc, shaded as a sphere: white-hot centre falling to a dimmer,
+  // warmer limb. The 0.86..1.06 angular mask antialiases the circular edge.
   let cosA = clamp(dot(rd, cfg.sunDir), -1.0, 1.0);
   let ang = acos(cosA);
   let r = cfg.sunDisc.x;
   let disk = 1.0 - smoothstep(r * 0.86, r * 1.06, ang);
   let limb = sqrt(max(1.0 - pow(min(ang / max(r, 1e-5), 1.0), 2.0), 0.0));
-  let diskCol = cfg.sunColor * cfg.sunDisc.z * (0.55 + 0.45 * limb);
+  let sphereShade = 0.05 + 0.95 * limb * limb;
+  let diskCol = cfg.sunColor * cfg.sunDisc.z * sphereShade;
   col += diskCol * disk * cfg.sunDisc.y * cfg.diskScale;
 
   // A hint of night-side airglow keeps the palette from collapsing to black.

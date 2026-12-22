@@ -317,6 +317,15 @@ OrbitDisplay OrbitPodController::orbitDisplay() const {
             out.periapsisAngle = std::atan2(ePrograde, eRadial);
         }
     }
+    // The craft icon on the map follows the pose that is actually displayed.
+    // Outside manual control the pod uses its idle Euler pose; while piloting
+    // the quaternion is authoritative.
+    Quat displayed = q_;
+    if (!active_ && podRoot_) {
+        displayed = podRoot_->hasQuaternion ? podRoot_->quaternion
+                                            : quatFromEulerYXZ(podRoot_->rotation);
+    }
+    out.nose = quatRotate(displayed, Vec3{0.0f, 1.0f, 0.0f});
     return out;
 }
 

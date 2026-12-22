@@ -2,7 +2,7 @@
 
 struct BloomParams {
   texel: vec4<f32>,    // xy = 1/source size, z = threshold, w = knee
-  weights: vec4<f32>,  // x = intensity, y = unused, z = unused, w = unused
+  sun: vec4<f32>,      // xy = sun uv, z = aspect, w = sun radius in UV (0 = off)
 };
 
 @group(0) @binding(0) var srcTex: texture_2d<f32>;
@@ -49,7 +49,18 @@ fn fs_prefilter(input: VSOut) -> @location(0) vec4<f32> {
   let soft = clamp(lum - threshold + knee, 0.0, 2.0 * knee);
   let contribution = max(soft * soft / (4.0 * knee + 1e-4), lum - threshold) / max(lum, 1e-4);
   let c2 = col * max(contribution, 0.0);
-  return vec4<f32>(min(c2, vec3<f32>(80.0)), 1.0);
+  // The visible sun is a crisp disc, not a light source for bloom. Masking it
+  // out here keeps the sun perfectly round instead of smearing it into a halo;
+  // every other bright part of the scene still blooms normally.
+  var sunMask = 1.0;
+  if (P.sun.w > 0.0) {
+    let sd = length((uv - P.sun.xy) * vec2<f32>(P.sun.z, 1.0));
+    // Full zero covers the antialiased disc (the sky shader draws it out to
+    // 1.06x the angular radius); the fade clears the 2x2 prefilter footprint
+    // so no bright edge sample can leak back into the bloom chain.
+    sunMask = smoothstep(P.sun.w * 1.10, P.sun.w * 1.20 + P.texel.y * 2.0, sd);
+  }
+  return vec4<f32>(min(c2 * sunMask, vec3<f32>(80.0)), 1.0);
 }
 
 @fragment

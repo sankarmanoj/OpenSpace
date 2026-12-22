@@ -73,9 +73,17 @@ struct PerspectiveCamera {
     Vec3 forward{0, 0, -1};
     Vec3 right{1, 0, 0};
     Vec3 camUp{0, 1, 0};
+    // Optional explicit view direction. The renderer derives the view rotation
+    // from this vector instead of subtracting two large world positions, which
+    // keeps the background from shimmering when the camera sits tens of
+    // kilometres above the origin.
+    Vec3 viewForward{0, 0, -1};
+    bool hasViewForward = false;
 
     PerspectiveCamera& setPose(const Vec3& position_, const Vec3& target_, float fovY_);
     PerspectiveCamera& setPose(const Vec3& position_, const Vec3& target_) { return setPose(position_, target_, fovY); }
+    PerspectiveCamera& setViewForward(const Vec3& forward_);
+    PerspectiveCamera& clearViewForward() { hasViewForward = false; return *this; }
     PerspectiveCamera& update(float aspect_ = -1.0f);
 };
 
@@ -141,7 +149,6 @@ struct PostSettings {
     float vignette = 0.25f;
     float grain = 0.016f;
     float chromaticAberration = 0.0008f;
-    float flare = 1.0f;
     float sharpen = 0.0f;
 };
 

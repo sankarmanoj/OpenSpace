@@ -1,6 +1,7 @@
 #include "renderer_internal.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <vector>
 
 namespace pookoo {
@@ -111,7 +112,7 @@ void Renderer::Impl::writePostFrame(Scene* s, PerspectiveCamera& cam) {
     const PostSettings& post = s->post;
     float* d = postData.data();
     d[0] = post.exposure; d[1] = post.bloomIntensity; d[2] = post.saturation; d[3] = post.contrast;
-    d[4] = post.vignette; d[5] = post.grain; d[6] = post.chromaticAberration; d[7] = post.flare;
+    d[4] = post.vignette; d[5] = post.grain; d[6] = post.chromaticAberration; d[7] = 0.0f;
     const Vec3 sunDir = s->sky.sunDir();
     const Vec3 farPoint{
         cam.position.x + sunDir.x * 50000.0f,
@@ -129,6 +130,11 @@ void Renderer::Impl::writePostFrame(Scene* s, PerspectiveCamera& cam) {
     }
     d[8] = su; d[9] = sv; d[10] = float(outputWidth) / float(outputHeight); d[11] = s->time;
     d[12] = float(outputWidth); d[13] = float(outputHeight); d[14] = 0; d[15] = 0;
+    sunScreenU = su;
+    sunScreenV = sv;
+    const float halfFov = cam.fovY * DEG * 0.5f;
+    sunScreenRadius = 0.5f * std::tan(s->sky.sunAngularRadius) /
+                      std::max(std::tan(halfFov), 1e-4f);
     wgpuQueueWriteBuffer(queue, postUBO, 0, d, 64);
 }
 
@@ -138,7 +144,10 @@ void Renderer::Impl::updateBloomPrefilter(Scene* s) {
     bloomPrefilterData[1] = 1.0f / float(renderHeight);
     bloomPrefilterData[2] = s->post.bloomThreshold;
     bloomPrefilterData[3] = s->post.bloomKnee;
-    bloomPrefilterData[4] = 0; bloomPrefilterData[5] = 0; bloomPrefilterData[6] = 0; bloomPrefilterData[7] = 0;
+    bloomPrefilterData[4] = sunScreenU;
+    bloomPrefilterData[5] = sunScreenV;
+    bloomPrefilterData[6] = float(renderWidth) / float(renderHeight);
+    bloomPrefilterData[7] = sunScreenRadius;
     wgpuQueueWriteBuffer(queue, targets.bloomUbos[0], 0, bloomPrefilterData.data(), 32);
 }
 

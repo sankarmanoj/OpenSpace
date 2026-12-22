@@ -16,7 +16,11 @@ inline constexpr float POD_IDLE_ROLL_AMPLITUDE = 0.005f;
 // Earth starts over the Mediterranean and North Africa, where the satellite
 // maps show coastlines, islands and broken weather rather than one cloud sheet.
 inline constexpr float EARTH_TILT = 0.46f;
-inline constexpr float EARTH_SPIN_START = 0.57f;
+// The old inside-out sphere displayed the far hemisphere, so the original
+// 0.57 rad constant put South America under the pod once the winding was
+// fixed. This offset brings the Mediterranean and North Africa back into the
+// default view and in the orbit map.
+inline constexpr float EARTH_SPIN_START = 0.57f + 1.6f;
 inline constexpr float EARTH_SPIN_RATE = 0.0045f;
 
 } // namespace game::orbit

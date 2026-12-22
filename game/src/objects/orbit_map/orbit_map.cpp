@@ -53,13 +53,15 @@ Quat quatFromBasis(const Vec3& x, const Vec3& y, const Vec3& z) {
 
 TextureAsset* labelTexture(const std::string& text) {
     TextDecalOptions opts;
-    opts.font = "800 190px \"Helvetica Neue\", Helvetica, Arial, sans-serif";
-    opts.width = 512;
+    // Full apsis names need a wider map than the old two-letter tags; the
+    // 4:1 quad keeps the glyphs smaller on screen while staying legible.
+    opts.font = "800 160px \"Helvetica Neue\", Helvetica, Arial, sans-serif";
+    opts.width = 1024;
     opts.height = 256;
     opts.fill = "#ffffff";
     opts.stroke = "#061321";
-    opts.strokeWidth = 14.0f;
-    opts.padding = 18.0f;
+    opts.strokeWidth = 11.0f;
+    opts.padding = 22.0f;
     return textDecal(text, opts);
 }
 
@@ -78,6 +80,62 @@ Material* labelMaterial(const std::string& name, const std::string& text, const 
         .emissiveMap(texture)
         .lodBias(1.6f)
         .build();
+}
+
+// Top-down RP-01 silhouette used for the craft marker on the orbit map. The
+// icon is drawn nose-up so a simple in-plane rotation shows the pod's attitude.
+TextureAsset* craftIconTexture() {
+    return canvasTexture(256, 256, [](Canvas2D& c) {
+        c.setLineJoin("round");
+        c.setLineCap("round");
+
+        // Struts and solar wings.
+        c.setStrokeStyle("#c9efff");
+        c.setLineWidth(10.0f);
+        c.beginPath();
+        c.moveTo(86.0f, 125.0f); c.lineTo(100.0f, 125.0f);
+        c.moveTo(170.0f, 125.0f); c.lineTo(156.0f, 125.0f);
+        c.stroke();
+        c.setFillStyle("#12314a");
+        c.setStrokeStyle("#a9e8ff");
+        c.setLineWidth(7.0f);
+        c.beginPath(); c.rect(14.0f, 104.0f, 72.0f, 42.0f); c.fill(); c.stroke();
+        c.beginPath(); c.rect(170.0f, 104.0f, 72.0f, 42.0f); c.fill(); c.stroke();
+        c.setLineWidth(4.0f);
+        c.beginPath(); c.moveTo(50.0f, 104.0f); c.lineTo(50.0f, 146.0f);
+        c.moveTo(206.0f, 104.0f); c.lineTo(206.0f, 146.0f);
+        c.stroke();
+
+        // Engine nozzle.
+        c.setFillStyle("#9fb4c8");
+        c.setStrokeStyle("#e4f5ff");
+        c.setLineWidth(5.0f);
+        c.beginPath();
+        c.moveTo(106.0f, 174.0f); c.lineTo(150.0f, 174.0f);
+        c.lineTo(162.0f, 214.0f); c.lineTo(94.0f, 214.0f);
+        c.closePath(); c.fill(); c.stroke();
+
+        // Gold-foil service module.
+        c.setFillStyle("#e3b765");
+        c.beginPath(); c.rect(90.0f, 106.0f, 76.0f, 68.0f); c.fill(); c.stroke();
+
+        // Ceramic command capsule.
+        c.setFillStyle("#f2fbff");
+        c.setStrokeStyle("#8fdcff");
+        c.setLineWidth(6.0f);
+        c.beginPath();
+        c.moveTo(128.0f, 20.0f);
+        c.bezierCurveTo(152.0f, 46.0f, 164.0f, 74.0f, 164.0f, 108.0f);
+        c.lineTo(92.0f, 108.0f);
+        c.bezierCurveTo(92.0f, 74.0f, 104.0f, 46.0f, 128.0f, 20.0f);
+        c.closePath(); c.fill(); c.stroke();
+
+        // Crew windows.
+        c.setFillStyle("#173a55");
+        c.beginPath(); c.arc(128.0f, 72.0f, 6.5f, 0.0f, TAU); c.fill();
+        c.beginPath(); c.arc(109.0f, 88.0f, 5.5f, 0.0f, TAU); c.fill();
+        c.beginPath(); c.arc(147.0f, 88.0f, 5.5f, 0.0f, TAU); c.fill();
+    }, true, true, "orbit-map-craft-icon");
 }
 
 } // namespace
@@ -128,11 +186,31 @@ OrbitMap::OrbitMap() : Object("orbit-map") {
         add(marker);
         return marker;
     };
-    craftMarker_ = addMarker(craftMat, "orbit-map-craft-marker");
     apoMarker_ = addMarker(apoMat, "orbit-map-apo-marker");
     periMarker_ = addMarker(periMat, "orbit-map-peri-marker");
 
-    auto* labelGeometry = new Geometry(quadGeometry({0.0f, 0.0f, 0.0f}, {2.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}));
+    // The craft is an attitude-aware icon rather than a glowing dot.
+    TextureAsset* iconTexture = craftIconTexture();
+    Material* iconMaterial = material("orbit-map-craft-icon")
+        .shader("pbr")
+        .color("#ffffff")
+        .emissive("#ffffff")
+        .emissiveIntensity(1.7f)
+        .transparent(true)
+        .opacity(1.0f)
+        .shadows(false, false)
+        .side("double")
+        .baseColor(iconTexture)
+        .emissiveMap(iconTexture)
+        .lodBias(1.4f)
+        .build();
+    auto* iconGeometry = new Geometry(quadGeometry({0.0f, 0.0f, 0.0f}, {1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}));
+    craftIcon_ = new Mesh(iconGeometry, iconMaterial, "orbit-map-craft-icon-mesh", false, false, true, false);
+    add(craftIcon_);
+
+    // Labels are 4:1 plates so full "APOAPSIS" / "PERIAPSIS" names fit
+    // without shrinking to an unreadable size.
+    auto* labelGeometry = new Geometry(quadGeometry({0.0f, 0.0f, 0.0f}, {4.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}));
     auto addLabel = [this, labelGeometry](const std::string& name, const std::string& text,
                                            const std::string& color) {
         auto* label = new Mesh(labelGeometry, labelMaterial(name, text, color),
@@ -141,15 +219,15 @@ OrbitMap::OrbitMap() : Object("orbit-map") {
         return label;
     };
     craftLabel_ = addLabel("orbit-map-craft-label", "RP-01", "#b9ebff");
-    apoLabel_ = addLabel("orbit-map-apo-label", "Ap", "#ffd36b");
-    periLabel_ = addLabel("orbit-map-peri-label", "Pe", "#72f0c4");
+    apoLabel_ = addLabel("orbit-map-apo-label", "APOAPSIS", "#ffd36b");
+    periLabel_ = addLabel("orbit-map-peri-label", "PERIAPSIS", "#72f0c4");
 
     path_->visible = false;
     apoMarker_->visible = false;
     periMarker_->visible = false;
     apoLabel_->visible = false;
     periLabel_->visible = false;
-    craftMarker_->visible = false;
+    craftIcon_->visible = false;
     craftLabel_->visible = false;
 }
 
@@ -163,7 +241,8 @@ void OrbitMap::sync(const OrbitDisplay& orbit, const PerspectiveCamera& camera) 
     // For a truly circular orbit the periapsis direction is undefined and the
     // eccentricity angle is noisy. Blend toward a stable prograde/retrograde
     // placement for near-circular orbits, then settle on the true apsis as it
-    // becomes visible; this keeps Ap/Pe markers useful before and after burns.
+    // becomes visible; this keeps the apsis markers useful before and after
+    // burns.
     const float blend = smoothstepf(0.0005f, 0.004f, e);
     const float alpha = lerpf(PI * 0.5f, orbit.periapsisAngle, blend);
     const Vec3 periapsisDir{std::sin(alpha), std::cos(alpha), 0.0f};
@@ -177,9 +256,10 @@ void OrbitMap::sync(const OrbitDisplay& orbit, const PerspectiveCamera& camera) 
         path_->scale = {a, b, 1.0f};
     }
 
-    // Camera basis for screen-facing labels. Compute it from the camera pose
-    // the renderer will actually use this frame.
-    Vec3 forward = camera.target - camera.position;
+    // Camera basis for screen-facing labels. Prefer the explicit view
+    // direction when the app supplies one; it is the rotation the renderer
+    // actually uses this frame and avoids the large-world subtraction jitter.
+    Vec3 forward = camera.hasViewForward ? camera.viewForward : (camera.target - camera.position);
     forward = v3Len(forward) > 1e-4f ? v3Normalize(forward) : Vec3{0.0f, 0.0f, -1.0f};
     Vec3 right = v3Cross(forward, camera.up);
     if (v3Len(right) < 1e-4f) right = camera.right;
@@ -208,24 +288,48 @@ void OrbitMap::sync(const OrbitDisplay& orbit, const PerspectiveCamera& camera) 
         label->visible = show;
         if (!show) return;
         const float dist = v3Len(mapOrigin + local - camera.position);
-        const float labelScale = std::max(110.0f, dist * 0.032f);
+        const float labelScale = std::max(90.0f, dist * 0.022f);
         // Offset along the line away from the planet so labels clear the globe
-        // instead of being depth-clipped by its limb (the quad is 2:1, so use a
-        // margin larger than half its diagonal).
+        // instead of being depth-clipped by its limb. The 4:1 quad is wide, so
+        // account for the screen-space half extent in the outward direction.
         Vec3 outward = local;
         outward.z = 0.0f;
         const float outLen = v3Len(outward);
         outward = outLen > 1.0f ? v3Scale(outward, 1.0f / outLen) : up;
-        label->position = local + v3Scale(outward, markerRadius + labelScale * 1.25f);
+        const float outRight = std::fabs(v3Dot(outward, right));
+        const float outUp = std::fabs(v3Dot(outward, up));
+        const float halfExtent = labelScale * (2.0f * outRight + 0.5f * outUp);
+        label->position = local + v3Scale(outward, markerRadius + halfExtent + labelScale * 0.45f);
         label->scale = {labelScale, labelScale, labelScale};
         label->hasQuaternion = true;
         label->quaternion = billboard;
         label->rotation = {0.0f, 0.0f, 0.0f};
     };
 
-    const float craftMarkerRadius = std::max(300.0f, v3Len(mapOrigin + craftLocal - camera.position) * 0.0042f);
-    placeMarker(craftMarker_, craftLocal, true);
-    placeLabel(craftLabel_, craftLocal, true, craftMarkerRadius);
+    // Craft icon: a camera-facing plate rotated in screen space so its nose
+    // follows the pod's current attitude.
+    const float craftDist = v3Len(mapOrigin + craftLocal - camera.position);
+    const float iconSize = std::max(900.0f, craftDist * 0.024f);
+    craftIcon_->visible = true;
+    craftIcon_->position = craftLocal;
+    craftIcon_->scale = {iconSize, iconSize, iconSize};
+    float noseRight = v3Dot(orbit.nose, right);
+    float noseUp = v3Dot(orbit.nose, up);
+    const float noseLen = std::hypot(noseRight, noseUp);
+    if (noseLen > 1e-4f) {
+        noseRight /= noseLen;
+        noseUp /= noseLen;
+    } else {
+        // Nose is pointing at or away from the camera; keep a stable upright
+        // icon rather than letting the rotation flip around.
+        noseRight = 0.0f;
+        noseUp = 1.0f;
+    }
+    const Quat iconSpin = quatFromAxisAngle({0.0f, 0.0f, 1.0f}, std::atan2(-noseRight, noseUp));
+    craftIcon_->hasQuaternion = true;
+    craftIcon_->quaternion = quatMultiply(billboard, iconSpin);
+    craftIcon_->rotation = {0.0f, 0.0f, 0.0f};
+    placeLabel(craftLabel_, craftLocal, true, iconSize * 0.5f);
 
     const float apoRadius = std::max(300.0f, v3Len(mapOrigin + apoLocal - camera.position) * 0.0042f);
     const float periRadius = std::max(300.0f, v3Len(mapOrigin + periLocal - camera.position) * 0.0042f);
