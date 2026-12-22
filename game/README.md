@@ -50,11 +50,13 @@ The Rocket Pod scene includes a full-orbit map:
   same view without leaving manual control; **M** again restores the close-up
   pilot camera.
 - `game::OrbitMap` is a type-folder `Object` that draws a luminous orbit ellipse
-  through the pod plus billboard `RP-01`, `Ap` and `Pe` markers. The controller
+  through the pod plus billboard `RP-01`, `APOAPSIS` and `PERIAPSIS` labels and
+  an RP-01 craft icon that rotates with the pod's attitude. The controller
   exposes a small `OrbitDisplay` snapshot (radius, eccentricity, semi-major axis,
-  apsis radii and periapsis angle) for the visualization. The map switches the
-  camera to a wide depth range and uses its own far plane so the full globe and
-  orbit fit.
+  apsis radii, periapsis angle and nose direction) for the visualization. The
+  map switches the camera to a wide depth range and uses its own far plane so
+  the full globe and orbit fit; the map camera is panned right so the left apsis
+  label clears the scene card.
 
 ## Build
 

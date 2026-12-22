@@ -36,19 +36,26 @@ using namespace pookoo;
 OrbitScene::OrbitScene() : GameScene("Rocket Pod in Orbit") {
     Scene& world = scene();
 
-    // The sun sits off to the right-front of the default framing: the pod's
-    // sunward flank is bright, the planet carries a terminator across its
-    // nightside, and the empty sky is black enough for the stars to read.
+    // The default framing looks up at the terminator side of the pod, toward
+    // the sun over the planet's limb. The real sun direction still lights the
+    // Earth below; the pod is rim-lit against the bright orbital horizon.
     world.sky.azimuth = 1.95f;
-    world.sky.elevation = 26.0f;
+    world.sky.elevation = 20.0f;
     world.sky.sunColor = {1.0f, 0.95f, 0.88f};
     world.sky.directIntensity = 7.6f;
-    world.sky.skyIntensity = 0.032f;
+    // In orbit there is no atmospheric horizon: the planet's own limb haze is
+    // the only airglow. A non-zero gradient here would paint a warm horizontal
+    // band across the space above the limb when the camera looks toward the sun.
+    world.sky.skyIntensity = 0.0f;
     world.sky.mieScale = 0.55f;
     world.sky.rayleighScale = 1.25f;
     world.sky.mieG = 0.78f;
     world.sky.sunAngularRadius = 0.0072f;
-    world.sky.sunDiskIntensity = 180.0f;
+    // The bloom prefilter masks the physical disc so it stays a crisp,
+    // perfectly round sun rather than a smeared halo. The frame supplies
+    // sunColor * directIntensity, so this small multiplier keeps the white-hot
+    // centre and the limb shading both visible after tone mapping.
+    world.sky.sunDiskIntensity = 0.5f;
     world.sky.sunDiskScale = 1.0f;
     // No atmosphere deck: the volumetric cloud pass retires and the planet's
     // own painted cloud field carries the weather.
@@ -75,8 +82,8 @@ OrbitScene::OrbitScene() : GameScene("Rocket Pod in Orbit") {
     world.post.contrast = 0.22f;
     world.post.vignette = 0.28f;
     world.post.grain = 0.012f;
-    world.post.chromaticAberration = 0.0006f;
-    world.post.flare = 0.7f;
+    // No chromatic fringing on the sun: a perfect disc should keep a clean edge.
+    world.post.chromaticAberration = 0.0f;
 
     world.time = 0.0f;
     world.camera.near = 0.8f;
@@ -155,7 +162,12 @@ OrbitScene::OrbitScene() : GameScene("Rocket Pod in Orbit") {
     world.addPointLight(PointLight{"orbit-planetshine", {1.5f, ORBIT_ALTITUDE - 8.0f, 4.0f},
                                    colorHex("#6f8fd4"), 70.0f, 30.0f});
     world.addPointLight(PointLight{"orbit-rim", {-5.0f, ORBIT_ALTITUDE + 2.5f, -3.0f},
-                                   colorHex("#ffb377"), 9.0f, 20.0f});
+                                   colorHex("#ffb377"), 13.0f, 20.0f});
+    // The default framing looks toward the sun, so the pod's earth-facing side
+    // is in shadow. A soft blue fill from the sunlit planet keeps the capsule,
+    // gold foil and service-module detail readable against the black sky.
+    world.addPointLight(PointLight{"orbit-earthshine", {-4.4f, ORBIT_ALTITUDE + 1.6f, -1.8f},
+                                   colorHex("#9db9ea"), 42.0f, 24.0f});
     engineLightIndex_ = int(world.pointLights.size());
     world.addPointLight(PointLight{"orbit-engine", {0.0f, ORBIT_ALTITUDE - 4.0f, 0.0f},
                                    colorHex("#b9d4ff"), 0.0f, 18.0f});
@@ -180,8 +192,8 @@ OrbitScene::~OrbitScene() = default;
 const std::vector<CameraPreset>& OrbitScene::cameraPresets() const {
     static const std::vector<CameraPreset> presets = {
         {"orbit", "Orbit", "EARTH · LOW ORBIT", "Rocket Pod in Orbit", "40 KM · STABLE ORBIT",
-         "A crewed rocket pod keeps station 40 kilometres above Earth, its ceramic capsule, gold-foil service module and vacuum engine turned toward the sun.",
-         {11.0f, ORBIT_ALTITUDE + 8.65f, 14.0f}, {0.0f, ORBIT_ALTITUDE + 0.15f, 0.0f}, 46.0f,
+         "A crewed rocket pod keeps station 40 kilometres above Earth with the sun in view, its ceramic capsule, gold-foil service module and vacuum engine picked out by earthshine above the day-lit limb.",
+         {-11.60f, ORBIT_ALTITUDE + 0.80f, -4.62f}, {0.0f, ORBIT_ALTITUDE + 0.15f, 0.0f}, 64.0f,
          {0.012f, 0.006f, 0.035f}},
         {"limb", "Limb", "ORBITAL MORNING · THE LIMB", "The Blue Limb", "HORIZON · 1,050 KM",
          "Airglow traces the planet's edge while open ocean and island chains slide beneath the pod's solar wings.",
@@ -200,8 +212,10 @@ const std::vector<CameraPreset>& OrbitScene::cameraPresets() const {
          {-9.0f, ORBIT_ALTITUDE + 12.0f, 10.0f}, {0.0f, ORBIT_ALTITUDE + 0.10f, 0.0f}, 44.0f,
          {0.011f, 0.006f, 0.030f}},
         {"map", "Map", "EARTH · ORBIT MAP", "The Complete Orbit", "APOAPSIS · PERIAPSIS · RP-01",
-         "The full orbital ellipse around Earth, with the pod, apoapsis and periapsis marked.",
-         {0.0f, -PLANET_RADIUS + 220000.0f, 2050000.0f}, {0.0f, -PLANET_RADIUS, 0.0f}, 50.0f,
+         "The full orbital ellipse around Earth, with the pod's attitude, apoapsis and periapsis marked.",
+         // Pan the map into the free area to the right of the HUD card so the
+         // left apsis label is not hidden behind it.
+         {-400000.0f, -PLANET_RADIUS + 230000.0f, 2200000.0f}, {-400000.0f, -PLANET_RADIUS, 0.0f}, 50.0f,
          {0.004f, 0.002f, 0.04f}},
     };
     return presets;

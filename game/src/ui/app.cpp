@@ -802,8 +802,19 @@ void App::applyRig(const Rig& r) {
     pos.x = r.target.x + r.dist * cp * std::sin(r.yaw);
     pos.y = r.target.y + r.dist * std::sin(r.pitch);
     pos.z = r.target.z + r.dist * cp * std::cos(r.yaw);
-    if (pos.y < 1.25f) pos.y = 1.25f;
+    const bool clamped = pos.y < 1.25f;
+    if (clamped) pos.y = 1.25f;
     scene_->camera.setPose(pos, r.target, r.fovY);
+    if (clamped) {
+        // The ground guard moved the eye off the rig direction; let the
+        // target-based look-at define the view.
+        scene_->camera.clearViewForward();
+    } else {
+        // Derive the orientation from the rig angles instead of subtracting
+        // the eye and target world positions; see PerspectiveCamera::update.
+        scene_->camera.setViewForward(Vec3{-cp * std::sin(r.yaw), -std::sin(r.pitch),
+                                           -cp * std::cos(r.yaw)});
+    }
 }
 
 Rig App::displayRig() {
@@ -1616,6 +1627,14 @@ void App::createHook() {
     skyObj.set("cloudCoverage", 0.0);
     skyObj.set("cloudDensity", 0.0);
     skyObj.set("cirrus", 0.0);
+    skyObj.set("azimuth", 0.0);
+    skyObj.set("elevation", 0.0);
+    skyObj.set("sunDiskIntensity", 0.0);
+    skyObj.set("sunAngularRadius", 0.0);
+    skyObj.set("sunDiskScale", 0.0);
+    skyObj.set("exposure", 0.0);
+    skyObj.set("bloomIntensity", 0.0);
+    skyObj.set("sunDir", val::array());
     sceneObj.set("sky", skyObj);
     val cameraObj = val::object();
     cameraObj.set("far", 45000.0);
@@ -1806,6 +1825,13 @@ void App::syncHookFacade() {
         hookSceneSky_.set("cloudCoverage", scene_->sky.cloudCoverage);
         hookSceneSky_.set("cloudDensity", scene_->sky.cloudDensity);
         hookSceneSky_.set("cirrus", scene_->sky.cirrus);
+        hookSceneSky_.set("azimuth", scene_->sky.azimuth);
+        hookSceneSky_.set("elevation", scene_->sky.elevation);
+        hookSceneSky_.set("sunDiskIntensity", scene_->sky.sunDiskIntensity);
+        hookSceneSky_.set("sunAngularRadius", scene_->sky.sunAngularRadius);
+        hookSceneSky_.set("sunDiskScale", scene_->sky.sunDiskScale);
+        hookSceneSky_.set("exposure", scene_->post.exposure);
+        hookSceneSky_.set("bloomIntensity", scene_->post.bloomIntensity);
         hookSceneSky_.set("sunDir", vecVal(scene_->sky.sunDir()));
         hookSceneCamera_.set("far", scene_->camera.far);
         hookSceneCamera_.set("near", scene_->camera.near);
@@ -2302,6 +2328,20 @@ void appSetSky(val sky) {
     num("cloudDetail", s.cloudDetail);
     num("cloudBias", s.cloudBias);
     num("cirrus", s.cirrus);
+    if (hasOwn(sky, "azimuth") || hasOwn(sky, "elevation")) {
+        s.hasSunDirection = false;
+        num("azimuth", s.azimuth);
+        num("elevation", s.elevation);
+    }
+    num("sunDiskIntensity", s.sunDiskIntensity);
+    num("sunDiskScale", s.sunDiskScale);
+    num("sunAngularRadius", s.sunAngularRadius);
+    num("starIntensity", s.starIntensity);
+    num("skyIntensity", s.skyIntensity);
+    if (hasOwn(sky, "exposure")) g_app->scene_->post.exposure = float(sky["exposure"].as<double>());
+    if (hasOwn(sky, "bloomIntensity")) {
+        g_app->scene_->post.bloomIntensity = float(sky["bloomIntensity"].as<double>());
+    }
     if (hasOwn(sky, "cloudOffset")) {
         val o = sky["cloudOffset"];
         s.cloudOffset.x = float(o[0].as<double>());

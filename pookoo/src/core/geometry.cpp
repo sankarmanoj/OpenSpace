@@ -230,7 +230,12 @@ Geometry sphereGeometry(float radius, int radialSegments, int rings) {
         const float phi = PI * (1.0f - float(i) / float(rings));
         profile.push_back({std::max(1e-4f, std::sin(phi) * radius), -std::cos(phi) * radius});
     }
-    return latheGeometry(profile, radialSegments, false);
+    // latheGeometry expects a bottom-to-top profile for outward winding and
+    // normals. A sphere profile is naturally written top-to-bottom so its V
+    // coordinate runs north to south, which leaves the surface inside-out;
+    // invert the finished sphere instead of reversing the profile (that would
+    // flip every planet texture upside down).
+    return invertGeometry(latheGeometry(profile, radialSegments, false));
 }
 
 Geometry curvedDecalGeometry(float radius, float centerAngle, float angularWidth,

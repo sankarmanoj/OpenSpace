@@ -271,13 +271,15 @@ fn skyRadianceClear(rdIn: vec3<f32>, cfg: SkyConfig) -> vec3<f32> {
   let rd = normalize(rdIn);
   var col = skyGradient(rd, cfg);
 
-  // Sun disc with limb darkening.
+  // Sun disc, shaded as a sphere: white-hot centre falling to a dimmer,
+  // warmer limb. The 0.86..1.06 angular mask antialiases the circular edge.
   let cosA = clamp(dot(rd, cfg.sunDir), -1.0, 1.0);
   let ang = acos(cosA);
   let r = cfg.sunDisc.x;
   let disk = 1.0 - smoothstep(r * 0.86, r * 1.06, ang);
   let limb = sqrt(max(1.0 - pow(min(ang / max(r, 1e-5), 1.0), 2.0), 0.0));
-  let diskCol = cfg.sunColor * cfg.sunDisc.z * (0.55 + 0.45 * limb);
+  let sphereShade = 0.05 + 0.95 * limb * limb;
+  let diskCol = cfg.sunColor * cfg.sunDisc.z * sphereShade;
   col += diskCol * disk * cfg.sunDisc.y * cfg.diskScale;
 
   // A hint of night-side airglow keeps the palette from collapsing to black.
@@ -1186,13 +1188,15 @@ fn skyRadianceClear(rdIn: vec3<f32>, cfg: SkyConfig) -> vec3<f32> {
   let rd = normalize(rdIn);
   var col = skyGradient(rd, cfg);
 
-  // Sun disc with limb darkening.
+  // Sun disc, shaded as a sphere: white-hot centre falling to a dimmer,
+  // warmer limb. The 0.86..1.06 angular mask antialiases the circular edge.
   let cosA = clamp(dot(rd, cfg.sunDir), -1.0, 1.0);
   let ang = acos(cosA);
   let r = cfg.sunDisc.x;
   let disk = 1.0 - smoothstep(r * 0.86, r * 1.06, ang);
   let limb = sqrt(max(1.0 - pow(min(ang / max(r, 1e-5), 1.0), 2.0), 0.0));
-  let diskCol = cfg.sunColor * cfg.sunDisc.z * (0.55 + 0.45 * limb);
+  let sphereShade = 0.05 + 0.95 * limb * limb;
+  let diskCol = cfg.sunColor * cfg.sunDisc.z * sphereShade;
   col += diskCol * disk * cfg.sunDisc.y * cfg.diskScale;
 
   // A hint of night-side airglow keeps the palette from collapsing to black.
@@ -1750,13 +1754,15 @@ fn skyRadianceClear(rdIn: vec3<f32>, cfg: SkyConfig) -> vec3<f32> {
   let rd = normalize(rdIn);
   var col = skyGradient(rd, cfg);
 
-  // Sun disc with limb darkening.
+  // Sun disc, shaded as a sphere: white-hot centre falling to a dimmer,
+  // warmer limb. The 0.86..1.06 angular mask antialiases the circular edge.
   let cosA = clamp(dot(rd, cfg.sunDir), -1.0, 1.0);
   let ang = acos(cosA);
   let r = cfg.sunDisc.x;
   let disk = 1.0 - smoothstep(r * 0.86, r * 1.06, ang);
   let limb = sqrt(max(1.0 - pow(min(ang / max(r, 1e-5), 1.0), 2.0), 0.0));
-  let diskCol = cfg.sunColor * cfg.sunDisc.z * (0.55 + 0.45 * limb);
+  let sphereShade = 0.05 + 0.95 * limb * limb;
+  let diskCol = cfg.sunColor * cfg.sunDisc.z * sphereShade;
   col += diskCol * disk * cfg.sunDisc.y * cfg.diskScale;
 
   // A hint of night-side airglow keeps the palette from collapsing to black.
@@ -3065,13 +3071,15 @@ fn skyRadianceClear(rdIn: vec3<f32>, cfg: SkyConfig) -> vec3<f32> {
   let rd = normalize(rdIn);
   var col = skyGradient(rd, cfg);
 
-  // Sun disc with limb darkening.
+  // Sun disc, shaded as a sphere: white-hot centre falling to a dimmer,
+  // warmer limb. The 0.86..1.06 angular mask antialiases the circular edge.
   let cosA = clamp(dot(rd, cfg.sunDir), -1.0, 1.0);
   let ang = acos(cosA);
   let r = cfg.sunDisc.x;
   let disk = 1.0 - smoothstep(r * 0.86, r * 1.06, ang);
   let limb = sqrt(max(1.0 - pow(min(ang / max(r, 1e-5), 1.0), 2.0), 0.0));
-  let diskCol = cfg.sunColor * cfg.sunDisc.z * (0.55 + 0.45 * limb);
+  let sphereShade = 0.05 + 0.95 * limb * limb;
+  let diskCol = cfg.sunColor * cfg.sunDisc.z * sphereShade;
   col += diskCol * disk * cfg.sunDisc.y * cfg.diskScale;
 
   // A hint of night-side airglow keeps the palette from collapsing to black.
@@ -3512,7 +3520,7 @@ inline const char* const kBloomWgsl = R"POOKOOWGSL(// Pookoo — HDR bloom thres
 
 struct BloomParams {
   texel: vec4<f32>,    // xy = 1/source size, z = threshold, w = knee
-  weights: vec4<f32>,  // x = intensity, y = unused, z = unused, w = unused
+  sun: vec4<f32>,      // xy = sun uv, z = aspect, w = sun radius in UV (0 = off)
 };
 
 @group(0) @binding(0) var srcTex: texture_2d<f32>;
@@ -3559,7 +3567,18 @@ fn fs_prefilter(input: VSOut) -> @location(0) vec4<f32> {
   let soft = clamp(lum - threshold + knee, 0.0, 2.0 * knee);
   let contribution = max(soft * soft / (4.0 * knee + 1e-4), lum - threshold) / max(lum, 1e-4);
   let c2 = col * max(contribution, 0.0);
-  return vec4<f32>(min(c2, vec3<f32>(80.0)), 1.0);
+  // The visible sun is a crisp disc, not a light source for bloom. Masking it
+  // out here keeps the sun perfectly round instead of smearing it into a halo;
+  // every other bright part of the scene still blooms normally.
+  var sunMask = 1.0;
+  if (P.sun.w > 0.0) {
+    let sd = length((uv - P.sun.xy) * vec2<f32>(P.sun.z, 1.0));
+    // Full zero covers the antialiased disc (the sky shader draws it out to
+    // 1.06x the angular radius); the fade clears the 2x2 prefilter footprint
+    // so no bright edge sample can leak back into the bloom chain.
+    sunMask = smoothstep(P.sun.w * 1.10, P.sun.w * 1.20 + P.texel.y * 2.0, sd);
+  }
+  return vec4<f32>(min(c2 * sunMask, vec3<f32>(80.0)), 1.0);
 }
 
 @fragment
@@ -3585,18 +3604,17 @@ fn fs_downsample(input: VSOut) -> @location(0) vec4<f32> {
 }
 )POOKOOWGSL";
 
-inline const char* const kCompositeWgsl = R"POOKOOWGSL(// Pookoo — final cinematic composite: lens, bloom, ACES, grade, grain, sRGB.
+inline const char* const kCompositeWgsl = R"POOKOOWGSL(// Pookoo — final cinematic composite: bloom, ACES, grade, grain, sRGB.
 
 struct Post {
   params: vec4<f32>, // exposure, bloom intensity, saturation, contrast
-  lens: vec4<f32>,   // vignette, grain, chromatic aberration, lens flare
+  lens: vec4<f32>,   // vignette, grain, chromatic aberration, unused
   sun: vec4<f32>,    // sun uv x,y, aspect, time
   screen: vec4<f32>, // width, height, unused, unused
 };
 
 @group(0) @binding(0) var hdrTex: texture_2d<f32>;
 @group(0) @binding(1) var samp: sampler;
-@group(0) @binding(2) var viewZTex: texture_2d<f32>;
 @group(0) @binding(3) var bloom0: texture_2d<f32>;
 @group(0) @binding(4) var bloom1: texture_2d<f32>;
 @group(0) @binding(5) var bloom2: texture_2d<f32>;
@@ -3670,42 +3688,6 @@ fn fs_composite(input: VSOut) -> @location(0) vec4<f32> {
 
   // Bloom.
   hdr += sampleBloom(uv) * POST.params.y;
-
-  // Lens flare: only when the sun is on screen and not hidden by geometry.
-  let sunUV = POST.sun.xy;
-  let inFrame = sunUV.x > 0.01 && sunUV.x < 0.99 && sunUV.y > 0.01 && sunUV.y < 0.99;
-  if (inFrame && POST.lens.w > 0.001) {
-    let z = textureSampleLevel(viewZTex, samp, sunUV, 0.0).r;
-    let skyVisible = smoothstep(4000.0, 20000.0, z);
-    // A bright sun disc survives thin cloud; a hidden one shouldn't flare.
-    let lum = dot(textureSampleLevel(hdrTex, samp, sunUV, 0.0).rgb, vec3<f32>(0.2126, 0.7152, 0.0722));
-    let discVisible = smoothstep(8.0, 40.0, lum);
-    let edgeFade = smoothstep(0.0, 0.1, sunUV.x) * (1.0 - smoothstep(0.9, 1.0, sunUV.x)) *
-                   smoothstep(0.0, 0.1, sunUV.y) * (1.0 - smoothstep(0.9, 1.0, sunUV.y));
-    let vis = skyVisible * discVisible * edgeFade * POST.lens.w;
-
-    let asp = POST.sun.z;
-    let ds = (uv - sunUV) * vec2<f32>(asp, 1.0);
-    let dist = length(ds);
-    // Broad halo and a tight core.
-    let halo = exp(-dist * 5.5) * 0.034;
-    let core = exp(-dist * 38.0) * 0.22;
-    // Anamorphic horizontal streak.
-    let streak = exp(-abs(ds.y) * 150.0) * exp(-abs(ds.x) * 0.85) *
-                 (1.0 - smoothstep(0.5, 1.1, abs(ds.x)));
-    let axis = vec2<f32>(0.5, 0.5) - sunUV;
-    let gp1 = (uv - (sunUV + axis * 0.78)) * vec2<f32>(asp, 1.0);
-    let gp2 = (uv - (sunUV + axis * 1.42)) * vec2<f32>(asp, 1.0);
-    let gp3 = (uv - (sunUV + axis * 2.15)) * vec2<f32>(asp, 1.0);
-    let g1 = exp(-dot(gp1, gp1) * 1900.0) * 0.055;
-    let g2 = exp(-dot(gp2, gp2) * 600.0) * 0.028;
-    let ringArg = length(gp2) - 0.075;
-    let ring = exp(-(ringArg * ringArg) * 3000.0) * 0.022;
-    let g3 = exp(-dot(gp3, gp3) * 3600.0) * 0.04;
-    let warm = vec3<f32>(1.0, 0.62, 0.34);
-    let cool = vec3<f32>(0.38, 0.62, 1.0);
-    hdr += (warm * (core + halo + streak * 0.38 + g1 + g3) + cool * (g2 + ring)) * vis;
-  }
 
   hdr *= POST.params.x;
   var col = acesFilmic(hdr);

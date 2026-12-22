@@ -77,7 +77,6 @@ MeridianScene::MeridianScene() : GameScene("Meridian Launch Complex") {
     scene_.post.vignette = 0.26f;
     scene_.post.grain = 0.015f;
     scene_.post.chromaticAberration = 0.00075f;
-    scene_.post.flare = 1.15f;
     scene_.time = 0.0f;
     scene_.camera.near = 0.25f;
     scene_.camera.far = 45000.0f;

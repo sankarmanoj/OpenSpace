@@ -66,7 +66,7 @@ The frame graph is: fitted sun shadow map → HDR opaque pass (procedural sky pl
 opaque geometry) with a linear-view-depth MRT → resolve the opaque HDR colour →
 volumetric cloud ray march against the resolved distance → transparent decals,
 additive engine plumes and soft particles → bloom downsample chain → composite
-(exposure, bloom, flare, ACES, grade, vignette, grain, sRGB) → engine-painted UI
+(exposure, bloom, ACES, grade, vignette, grain, sRGB) → engine-painted UI
 overlay. Opaque and transparent work are submitted separately so resolved depth
 is never sampled while bound as a render target. `Renderer::setUiImage(rgba,
 width, height)` uploads the game's display-referred RGBA8 HUD bitmap and

@@ -1,4 +1,4 @@
-// Long Ascent — orbit-map overlay: full orbit ellipse, apsides and craft marker.
+// Long Ascent — orbit-map overlay: full orbit ellipse, apsides and craft icon.
 #pragma once
 
 #include "game/core/object.hpp"
@@ -14,9 +14,9 @@ struct OrbitDisplay;
 
 /**
  * Renders the complete projected orbit around the planet: a luminous ellipse
- * through the pod, Ap/Pe markers and a craft marker. The scene toggles this
- * object on for the Orbit Map camera (and during pilot map mode) and feeds it
- * the latest orbital elements every frame.
+ * through the pod, apoapsis/periapsis markers and an attitude-aware craft
+ * icon. The scene toggles this object on for the Orbit Map camera (and during
+ * pilot map mode) and feeds it the latest orbital elements every frame.
  */
 class OrbitMap final : public Object {
 public:
@@ -26,7 +26,7 @@ public:
 
 private:
     pookoo::Mesh* path_ = nullptr;
-    pookoo::Mesh* craftMarker_ = nullptr;
+    pookoo::Mesh* craftIcon_ = nullptr;
     pookoo::Mesh* apoMarker_ = nullptr;
     pookoo::Mesh* periMarker_ = nullptr;
     pookoo::Mesh* craftLabel_ = nullptr;

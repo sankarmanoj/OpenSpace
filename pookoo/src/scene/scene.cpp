@@ -80,18 +80,48 @@ PerspectiveCamera& PerspectiveCamera::setPose(const Vec3& position_, const Vec3&
     position = position_;
     target = target_;
     fovY = fovY_;
+    hasViewForward = false;
+    return *this;
+}
+
+PerspectiveCamera& PerspectiveCamera::setViewForward(const Vec3& forward_) {
+    if (v3Len(forward_) > 1e-8f) {
+        viewForward = v3Normalize(forward_);
+        hasViewForward = true;
+    }
     return *this;
 }
 
 PerspectiveCamera& PerspectiveCamera::update(float aspect_) {
     if (aspect_ > 0.0f) aspect = aspect_;
-    view = m4LookAt(position, target, up);
+    if (hasViewForward) {
+        // Build the view rotation from the explicitly supplied direction.
+        // position-target subtraction at orbital altitudes is quantized by the
+        // float precision of the two ~40 km world coordinates, which makes the
+        // derived orientation (and the star field using it) twitch.
+        forward = viewForward;
+        right = v3Normalize(v3Cross(forward, up));
+        if (v3Len(right) < 1e-5f) {
+            right = v3Normalize(v3Cross(Vec3{0.0f, 0.0f, 1.0f}, v3Scale(forward, -1.0f)));
+        }
+        camUp = v3Cross(right, forward);
+        const Vec3 back = v3Scale(forward, -1.0f);
+        view = Mat4{};
+        view.m = {
+            right.x, camUp.x, back.x, 0,
+            right.y, camUp.y, back.y, 0,
+            right.z, camUp.z, back.z, 0,
+            -v3Dot(right, position), -v3Dot(camUp, position), -v3Dot(back, position), 1,
+        };
+    } else {
+        view = m4LookAt(position, target, up);
+        forward = v3Normalize(target - position);
+        right = v3Normalize(v3Cross(forward, up));
+        camUp = v3Cross(right, forward);
+    }
     proj = m4Perspective(fovY * DEG, aspect, near, far);
     viewProj = m4Multiply(proj, view);
     invViewProj = m4Invert(viewProj);
-    forward = v3Normalize(target - position);
-    right = v3Normalize(v3Cross(forward, up));
-    camUp = v3Cross(right, forward);
     return *this;
 }
 
@@ -195,7 +225,9 @@ PerspectiveCamera& OrbitRig::apply(PerspectiveCamera& camera) const {
         target.y + std::sin(pitch) * distance,
         target.z + std::cos(yaw) * cp * distance,
     };
-    return camera.setPose(pos, target, fovY);
+    camera.setPose(pos, target, fovY);
+    camera.setViewForward({-std::sin(yaw) * cp, -std::sin(pitch), -std::cos(yaw) * cp});
+    return camera;
 }
 
 } // namespace pookoo

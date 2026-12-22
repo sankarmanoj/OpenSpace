@@ -1,15 +1,14 @@
-// Pookoo — final cinematic composite: lens, bloom, ACES, grade, grain, sRGB.
+// Pookoo — final cinematic composite: bloom, ACES, grade, grain, sRGB.
 
 struct Post {
   params: vec4<f32>, // exposure, bloom intensity, saturation, contrast
-  lens: vec4<f32>,   // vignette, grain, chromatic aberration, lens flare
+  lens: vec4<f32>,   // vignette, grain, chromatic aberration, unused
   sun: vec4<f32>,    // sun uv x,y, aspect, time
   screen: vec4<f32>, // width, height, unused, unused
 };
 
 @group(0) @binding(0) var hdrTex: texture_2d<f32>;
 @group(0) @binding(1) var samp: sampler;
-@group(0) @binding(2) var viewZTex: texture_2d<f32>;
 @group(0) @binding(3) var bloom0: texture_2d<f32>;
 @group(0) @binding(4) var bloom1: texture_2d<f32>;
 @group(0) @binding(5) var bloom2: texture_2d<f32>;
@@ -83,42 +82,6 @@ fn fs_composite(input: VSOut) -> @location(0) vec4<f32> {
 
   // Bloom.
   hdr += sampleBloom(uv) * POST.params.y;
-
-  // Lens flare: only when the sun is on screen and not hidden by geometry.
-  let sunUV = POST.sun.xy;
-  let inFrame = sunUV.x > 0.01 && sunUV.x < 0.99 && sunUV.y > 0.01 && sunUV.y < 0.99;
-  if (inFrame && POST.lens.w > 0.001) {
-    let z = textureSampleLevel(viewZTex, samp, sunUV, 0.0).r;
-    let skyVisible = smoothstep(4000.0, 20000.0, z);
-    // A bright sun disc survives thin cloud; a hidden one shouldn't flare.
-    let lum = dot(textureSampleLevel(hdrTex, samp, sunUV, 0.0).rgb, vec3<f32>(0.2126, 0.7152, 0.0722));
-    let discVisible = smoothstep(8.0, 40.0, lum);
-    let edgeFade = smoothstep(0.0, 0.1, sunUV.x) * (1.0 - smoothstep(0.9, 1.0, sunUV.x)) *
-                   smoothstep(0.0, 0.1, sunUV.y) * (1.0 - smoothstep(0.9, 1.0, sunUV.y));
-    let vis = skyVisible * discVisible * edgeFade * POST.lens.w;
-
-    let asp = POST.sun.z;
-    let ds = (uv - sunUV) * vec2<f32>(asp, 1.0);
-    let dist = length(ds);
-    // Broad halo and a tight core.
-    let halo = exp(-dist * 5.5) * 0.034;
-    let core = exp(-dist * 38.0) * 0.22;
-    // Anamorphic horizontal streak.
-    let streak = exp(-abs(ds.y) * 150.0) * exp(-abs(ds.x) * 0.85) *
-                 (1.0 - smoothstep(0.5, 1.1, abs(ds.x)));
-    let axis = vec2<f32>(0.5, 0.5) - sunUV;
-    let gp1 = (uv - (sunUV + axis * 0.78)) * vec2<f32>(asp, 1.0);
-    let gp2 = (uv - (sunUV + axis * 1.42)) * vec2<f32>(asp, 1.0);
-    let gp3 = (uv - (sunUV + axis * 2.15)) * vec2<f32>(asp, 1.0);
-    let g1 = exp(-dot(gp1, gp1) * 1900.0) * 0.055;
-    let g2 = exp(-dot(gp2, gp2) * 600.0) * 0.028;
-    let ringArg = length(gp2) - 0.075;
-    let ring = exp(-(ringArg * ringArg) * 3000.0) * 0.022;
-    let g3 = exp(-dot(gp3, gp3) * 3600.0) * 0.04;
-    let warm = vec3<f32>(1.0, 0.62, 0.34);
-    let cool = vec3<f32>(0.38, 0.62, 1.0);
-    hdr += (warm * (core + halo + streak * 0.38 + g1 + g3) + cool * (g2 + ring)) * vis;
-  }
 
   hdr *= POST.params.x;
   var col = acesFilmic(hdr);

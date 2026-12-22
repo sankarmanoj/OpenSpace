@@ -210,6 +210,18 @@ void buildPod(Node* podRoot, const orbit::PodMaterials& m) {
         orbit::podBadgeMaterial(emblem, "orbit-decal-emblem"), "orbit-pod-decal-emblem", false, true, true);
     podRoot->add(badge);
 
+    // Matching nameplate and badge on the opposite flank. The orbit hero view
+    // now looks at the pod from the sunward-limb side, so the far side should
+    // carry the same RP-01 identity as the original front view.
+    Mesh* labelBack = new Mesh(
+        new Geometry(curvedDecalGeometry(SM_R, 0.93f + PI, 0.84f, -0.55f, -0.18f, 40, 0.020f)),
+        label->material, "orbit-pod-decal-rp01-back", false, true, true);
+    podRoot->add(labelBack);
+    Mesh* badgeBack = new Mesh(
+        new Geometry(curvedDecalGeometry(SM_R, 2.42f + PI, 0.44f, -0.34f, 0.22f, 26, 0.020f)),
+        badge->material, "orbit-pod-decal-emblem-back", false, true, true);
+    podRoot->add(badgeBack);
+
     // Always-on red strobe on the mast. The object update pulses its emissive.
     Mesh* strobe = new Mesh(new Geometry(sphereGeometry(0.072f, 20, 12)), m.beacon,
                             "orbit-pod-strobe", false, false, true);

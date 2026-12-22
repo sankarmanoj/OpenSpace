@@ -245,6 +245,9 @@ struct Renderer::Impl {
     std::array<float, 16> shadowData{};
     std::array<float, 16> postData{};
     std::array<float, 8> bloomPrefilterData{};
+    float sunScreenU = -10.0f;
+    float sunScreenV = -10.0f;
+    float sunScreenRadius = 0.0f;
 
     // Init orchestration (renderer.cpp).
     bool init(const std::function<void(const char*)>& onStage);
