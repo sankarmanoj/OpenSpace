@@ -71,6 +71,12 @@ const StagePlanEntry kStagePlan[] = {
 };
 constexpr int kStagePlanCount = int(sizeof(kStagePlan) / sizeof(kStagePlan[0]));
 
+// The launch flight uses the same compression ladder as the orbit controller.
+// Warp is deliberately tied to coasting: a lit main engine always returns the
+// flight to real time so a burn cannot be skipped.
+constexpr float FLIGHT_WARP_STEPS[] = {1.0f, 5.0f, 20.0f, 100.0f};
+constexpr int FLIGHT_WARP_COUNT = int(sizeof(FLIGHT_WARP_STEPS) / sizeof(FLIGHT_WARP_STEPS[0]));
+
 // Deterministic pseudo-random helper, matching JS `rand(i, salt)` exactly
 // (double-precision sin/fract then rounded to float when stored).
 float rand01(int i, int salt) {
@@ -234,7 +240,9 @@ void RocketFlight::reset() {
     if (environmentRoot_) environmentRoot_->visible = true;
     if (planet_) {
         planet_->visible = false;
-        if (Mesh* atmosphere = planet_->atmosphere()) atmosphere->visible = true;
+        if (Mesh* atmosphere = planet_->atmosphere()) {
+            atmosphere->visible = !planet_->usesSatelliteMaps();
+        }
     }
     scene->camera.far = cameraFar_;
     planetView_ = false;
@@ -303,6 +311,7 @@ void RocketFlight::reset() {
     maxQ_ = 0.0f;
     maxAltitude_ = 0.0f;
     maxSpeed_ = 0.0f;
+    warpIndex_ = 0;
     planetView_ = false;
     planetBlend_ = 0.0f;
     flags_ = Flags{};
@@ -324,6 +333,7 @@ void RocketFlight::begin() {
 
 void RocketFlight::ignite() {
     if (launched) return;
+    warpIndex_ = 0;
     launched = true;
     launchSceneTime_ = scene_->time;
     hasLaunchSceneTime_ = true;
@@ -421,7 +431,12 @@ void RocketFlight::detachNode(Node* node, const Vec3& exit, const Vec3& kick, fl
 // Inputs
 // ---------------------------------------------------------------------------
 
-void RocketFlight::setThrottle(float value) { throttle = clampf(value, 0.0f, 1.0f); }
+void RocketFlight::setThrottle(float value) {
+    throttle = clampf(value, 0.0f, 1.0f);
+    // Opening the throttle while coasting at warp ends the compression at once;
+    // the burn itself always runs in real time.
+    if (launched && throttle > 0.002f && currentThrust() > 1.0f) warpIndex_ = 0;
+}
 
 void RocketFlight::setThrottleInput(bool up, bool down) {
     controls_.throttleUp = up;
@@ -444,6 +459,36 @@ void RocketFlight::cycleSasMode() {
 
 void RocketFlight::toggleRcs() { rcsOn = !rcsOn; }
 
+float RocketFlight::timeWarp() const {
+    if (warpIndex_ < 0) return FLIGHT_WARP_STEPS[0];
+    if (warpIndex_ >= FLIGHT_WARP_COUNT) return FLIGHT_WARP_STEPS[FLIGHT_WARP_COUNT - 1];
+    return FLIGHT_WARP_STEPS[warpIndex_];
+}
+
+bool RocketFlight::timeWarpBlocked() const {
+    return launched && !crashed && currentThrust() > 1.0f && throttle > 0.002f;
+}
+
+void RocketFlight::stepTimeWarp(int direction) {
+    if (!armed || direction == 0) return;
+    if (!launched || crashed) {
+        emit("warp", "WARP UNAVAILABLE", "Lift off before accelerating flight time");
+        return;
+    }
+    if (direction > 0 && timeWarpBlocked()) {
+        emit("warp", "CUT ENGINE TO WARP",
+             "Main engine must be off before accelerating flight time");
+        return;
+    }
+    const int next = std::max(0, std::min(FLIGHT_WARP_COUNT - 1,
+                                          warpIndex_ + (direction > 0 ? 1 : -1)));
+    if (next == warpIndex_) return;
+    warpIndex_ = next;
+    const int warp = int(std::floor(timeWarp() + 0.5f));
+    emit("warp", "TIME WARP \xC3\x97" + std::to_string(warp),
+         "Flight time acceleration \xC2\xB7 physics keeps its fixed step");
+}
+
 void RocketFlight::emit(const std::string& type, const std::string& title,
                         const std::string& detail) {
     if (onEvent_) onEvent_(FlightEvent{type, title, detail});
@@ -452,6 +497,7 @@ void RocketFlight::emit(const std::string& type, const std::string& title,
 void RocketFlight::consumeContinuousControls(float dt) {
     if (controls_.throttleUp) throttle = clampf(throttle + THROTTLE_RATE * dt, 0.0f, 1.0f);
     if (controls_.throttleDown) throttle = clampf(throttle - THROTTLE_RATE * dt, 0.0f, 1.0f);
+    if (launched && throttle > 0.002f && currentThrust() > 1.0f) warpIndex_ = 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -469,21 +515,35 @@ void RocketFlight::update(float dt, float time) {
         return;
     }
 
-    missionTime += dt;
-    float remaining = dt;
+    // Time warp compresses flight time only. Controls and the visual effects
+    // cadence stay in real time; the physics runs the same 120 Hz fixed step
+    // no matter how much simulation time this frame carries.
+    if (timeWarpBlocked()) warpIndex_ = 0;
+    const float simDt = std::max(0.0f, dt) * timeWarp();
+    float remaining = simDt;
     int guard = 0;
-    while (remaining > 1e-5f && guard++ < 16) {
+    const int maxSteps = int(std::ceil(simDt * 120.0f)) + 4;
+    const bool wasSpaceReached = spaceReached;
+    while (remaining > 1e-5f && guard++ < maxSteps) {
         const float h = std::min(remaining, 1.0f / 120.0f);
-        if (!crashed) step(h);
+        if (!crashed) {
+            step(h);
+            missionTime += h;
+            maxAltitude_ = std::max(maxAltitude_, altitude);
+            maxSpeed_ = std::max(maxSpeed_, v3Len(vel));
+            // Collision and event checks run at the simulation step so a
+            // high warp cannot tunnel through the ground or overshoot the
+            // space line before the result pauses the flight.
+            updateRootTransform();
+            checkCollision();
+            if (!crashed) checkEvents();
+        }
         remaining -= h;
+        if (crashed || (!wasSpaceReached && spaceReached)) break;
     }
-    maxAltitude_ = std::max(maxAltitude_, altitude);
-    maxSpeed_ = std::max(maxSpeed_, v3Len(vel));
 
     updateRootTransform();
     updateDebris(dt);
-    if (!crashed) checkCollision();
-    if (!crashed) checkEvents();
     updateFlames(dt);
     updateEngineLight();
     applyEnvironment();
@@ -829,10 +889,11 @@ void RocketFlight::applyEnvironment() {
     Fog& fog = scene_->fog;
     const float space = smoothstepf(24000.0f, 92000.0f, alt);
     const float highAir = smoothstepf(3500.0f, 12000.0f, alt);
-    // The volumetric cloud deck is a real slab a couple of kilometres up and
-    // the rocket flies straight through it, so keep the deck alive for the
-    // whole local-world ascent. It retires only in the final hand-off window,
-    // where the scaled-space planet and its painted cloud field take over.
+    // The volumetric cloud field sits a couple of kilometres up with a varying
+    // local base and top, and the rocket flies through it, so keep the field
+    // alive for the whole local-world ascent. It retires only in the final
+    // hand-off window, where the scaled-space planet and its painted cloud
+    // field take over.
     const float lowCloud =
         1.0f - smoothstepf(PLANET_VIEW_ALTITUDE - 1600.0f, PLANET_VIEW_ALTITUDE, alt);
     const float cirrus = 1.0f - smoothstepf(6500.0f, 11500.0f, alt);
@@ -871,15 +932,20 @@ void RocketFlight::applyEnvironment() {
         if (environmentRoot_) environmentRoot_->visible = !planetView;
         if (planet_) {
             planet_->visible = planetView;
-            if (Mesh* atmosphere = planet_->atmosphere()) atmosphere->visible = planetView;
+            if (Mesh* atmosphere = planet_->atmosphere()) {
+                atmosphere->visible = planetView && !planet_->usesSatelliteMaps();
+            }
         }
         scene_->camera.far = planetView ? PLANET_VIEW_FAR : cameraFar_;
     }
     if (planet_ && planetView) {
-        // The atmosphere shell is a thin outer skin: only draw it once the
-        // camera is outside the atmosphere.
+        // Satellite Earth carries its own limb haze in the shared planet
+        // shader, just as it does in the orbit scene. The additive shell is the
+        // procedural fallback's outer skin: only draw it once the camera is
+        // outside the atmosphere.
         if (Mesh* atmosphere = planet_->atmosphere()) {
             atmosphere->visible =
+                !planet_->usesSatelliteMaps() &&
                 scene_->camera.position.y > PLANET_ATMOSPHERE + 2000.0f;
         }
     }
@@ -932,6 +998,7 @@ void RocketFlight::checkCollision() {
 void RocketFlight::handleCrash(const std::string& detail) {
     if (crashed) return;
     crashed = true;
+    warpIndex_ = 0;
     throttle = 0.0f;
     Part* parts[3] = {&boosters_, &core_, &upper_};
     for (Part* pp : parts) {
@@ -971,6 +1038,7 @@ void RocketFlight::checkEvents() {
     if (!flags_.space && alt >= TARGET_ALTITUDE) {
         flags_.space = true;
         spaceReached = true;
+        warpIndex_ = 0;
         emit("space", "SPACE REACHED", "Long Ascent 07 has passed 100 km.");
     }
 }
@@ -1096,6 +1164,61 @@ BallisticApex RocketFlight::ballisticApex() const {
     return out;
 }
 
+OrbitDisplay RocketFlight::orbitDisplay() const {
+    OrbitDisplay out;
+    const float mu = G0 * PLANET_RADIUS * PLANET_RADIUS;
+    const float radius = std::max(1.0f, PLANET_RADIUS + std::max(0.0f, altitude));
+    out.radius = radius;
+
+    // The map is a planar radial/prograde plot. Pick +X (prograde) from the
+    // craft's horizontal velocity, falling back to its horizontal offset and
+    // then to the nose direction so the craft icon stays upright and readable
+    // on the pad.
+    const Vec3 noseWorld = quatRotate(q, Vec3{0.0f, 1.0f, 0.0f});
+    float hx = vel.x;
+    float hz = vel.z;
+    float hlen = std::hypot(hx, hz);
+    if (hlen < 0.01f) {
+        hx = pos.x;
+        hz = pos.z;
+        hlen = std::hypot(hx, hz);
+    }
+    if (hlen < 0.01f) {
+        hx = noseWorld.x;
+        hz = noseWorld.z;
+        hlen = std::hypot(hx, hz);
+    }
+    if (hlen < 0.01f) {
+        hx = 1.0f;
+        hz = 0.0f;
+        hlen = 1.0f;
+    }
+    hx /= hlen;
+    hz /= hlen;
+
+    const float vt = std::max(0.0f, vel.x * hx + vel.z * hz);
+    const float vr = vel.y;
+    const float speed2 = vt * vt + vr * vr;
+    const float energy = 0.5f * speed2 - mu / radius;
+    const float ePrograde = -(radius * vr * vt) / mu;
+    const float eRadial = (radius * vt * vt - mu) / mu;
+    out.eccentricity = std::hypot(ePrograde, eRadial);
+    out.bound = launched && !crashed && energy < 0.0f;
+    if (out.bound) {
+        out.semiMajor = -mu / (2.0f * energy);
+        out.apoapsisRadius = out.semiMajor * (1.0f + out.eccentricity);
+        out.periapsisRadius = out.semiMajor * (1.0f - out.eccentricity);
+        if (out.eccentricity > 1e-5f) {
+            out.periapsisAngle = std::atan2(ePrograde, eRadial);
+        }
+    }
+
+    Vec3 nose{noseWorld.x * hx + noseWorld.z * hz, noseWorld.y, 0.0f};
+    const float noseLen = v3Len(nose);
+    if (noseLen > 1e-4f) out.nose = v3Scale(nose, 1.0f / noseLen);
+    return out;
+}
+
 FlightHudState RocketFlight::getHudState() {
     const float mass = currentMass();
     const float grav =
@@ -1120,6 +1243,7 @@ FlightHudState RocketFlight::getHudState() {
     out.mass = mass / 1000.0f;
     out.throttle = throttle;
     out.missionTime = missionTime;
+    out.timeWarp = timeWarp();
     out.sasOn = sasOn;
     out.sasMode = sasMode;
     out.sasModeLabel = kSasLabels[(sasMode >= 0 && sasMode < 5) ? sasMode : 0];

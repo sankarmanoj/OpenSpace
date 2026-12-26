@@ -40,6 +40,7 @@ public:
 
     /** Refresh the orbit overlay with the latest elements and camera pose. */
     void syncOrbitMap();
+    void updateMapLighting() noexcept;
 
     /** Spin node the planet surface/atmosphere are parented under. */
     pookoo::Node* earthSpin() const noexcept { return earthSpin_; }
@@ -53,6 +54,12 @@ private:
     RocketPod* pod_ = nullptr;
     OrbitMap* orbitMap_ = nullptr;
     bool mapView_ = false;
+    bool mapSunSaved_ = false;
+    bool mapSavedHasSunDirection_ = false;
+    pookoo::Vec3 mapSavedSunDirection_{0.0f, 0.0f, -1.0f};
+    float mapSavedDirectIntensity_ = 0.0f;
+    bool mapPlanetSaved_ = false;
+    float mapSavedPlanetClearcoat_ = 0.0f;
     pookoo::Node* earthTilt_ = nullptr;
     pookoo::Node* earthSpin_ = nullptr;
     int engineLightIndex_ = -1;

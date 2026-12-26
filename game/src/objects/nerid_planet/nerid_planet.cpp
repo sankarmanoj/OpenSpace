@@ -177,8 +177,9 @@ NeridPlanet::NeridPlanet(bool visible, bool procedural) : Object("planet-view") 
     atmosphere_ = atmosphere;
 }
 
-void NeridPlanet::setSurfaceMaterial(Material* material) noexcept {
+void NeridPlanet::setSurfaceMaterial(Material* material, bool satelliteMaps) noexcept {
     if (surface_) surface_->material = material;
+    usesSatelliteMaps_ = satelliteMaps;
 }
 
 } // namespace game

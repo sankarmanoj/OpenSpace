@@ -24,10 +24,11 @@
 <body>
   <canvas id="stage"></canvas>
   <script>
-    // Preload the three external Earth maps used by the Rocket Pod in Orbit
-    // scene. They are drawn into offscreen canvases so the C++ scene builder
-    // can read the pixels synchronously; the loader waits for this flag before
-    // booting the orbit scene. Failed loads fall back to the procedural globe.
+    // Preload the three external Earth maps used by both the Rocket Pod in
+    // Orbit scene and the launch flight's high-altitude hand-off. They are
+    // drawn into offscreen canvases so the C++ scene builders can read the
+    // pixels synchronously; the loader waits for this flag before booting.
+    // Failed loads fall back to the procedural globe.
     (function () {
       var state = { ready: false, error: null, canvases: null };
       window.__earthAssets = state;

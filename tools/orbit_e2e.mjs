@@ -124,6 +124,7 @@ async function main() {
     for (const b of buttons) counts[b.action] = (counts[b.action] || 0) + 1;
     return {
       scene: p.getInfo().scene,
+      earthMaps: p.scene.userData.planet.root.satelliteMaps,
       preset: cam.preset,
       camera: cam,
       title: preset ? preset.title : null,
@@ -152,6 +153,7 @@ async function main() {
     await sleep(700);
     const meridian = await sceneState();
     check('starts in the Meridian scene', meridian.scene === 'meridian', meridian.scene);
+    check('Meridian high-altitude globe uses the real Earth maps', meridian.earthMaps === true);
     check('Meridian camera tabs are drawn', meridian.counts['camera-preset'] === 5, JSON.stringify(meridian.counts));
     check('Meridian launch entry is available', (meridian.counts.launch || 0) === 1 && (meridian.counts['orbit-pilot'] || 0) === 0);
 
@@ -161,6 +163,7 @@ async function main() {
     await sleep(900);
     const orbit = await sceneState();
     check('Orbit switch enters the orbit scene', orbit.scene === 'orbit', orbit.scene);
+    check('orbit reuses the same real Earth material', orbit.earthMaps === true);
     check('orbit scene is selected in the UI state', orbit.ui.scene === 'orbit');
     check('orbit hero camera is active', orbit.preset === 'orbit', orbit.preset);
     check('scene card follows the orbit preset', orbit.title === 'Rocket Pod in Orbit', orbit.title);

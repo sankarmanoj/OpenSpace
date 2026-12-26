@@ -6,6 +6,7 @@
 #include <cstring>
 
 #include <emscripten.h>
+#include <emscripten/eventloop.h>
 #include <emscripten/html5.h>
 
 namespace pookoo {
@@ -78,7 +79,7 @@ Engine::Engine(const std::string& canvasSelector, const std::string& qualityName
     quality_ = *p;
 }
 
-Engine::~Engine() = default;
+Engine::~Engine() { stopBackgroundTimer(); }
 
 void Engine::error(const std::string& message) {
     std::printf("[Pookoo] %s\n", message.c_str());
@@ -282,17 +283,73 @@ void Engine::start() {
     fpsWindowStart_ = lastTime_;
     fpsFrames_ = 0;
     emscripten_set_main_loop_arg(Engine::frameThunk, this, 0, 0);
+    if (!renderingEnabled_) startBackgroundTimer();
 }
 
 void Engine::stop() {
     if (!running_) return;
     running_ = false;
+    stopBackgroundTimer();
     emscripten_cancel_main_loop();
 }
 
 void Engine::setPaused(bool paused) {
     paused_ = paused;
     lastTime_ = nowMs();
+    lastBackgroundTime_ = lastTime_;
+}
+
+void Engine::setRenderingEnabled(bool enabled) {
+    if (renderingEnabled_ == enabled) return;
+    renderingEnabled_ = enabled;
+    if (enabled) {
+        stopBackgroundTimer();
+        lastTime_ = nowMs();
+        fpsWindowStart_ = lastTime_;
+        fpsFrames_ = 0;
+    } else if (running_) {
+        startBackgroundTimer();
+    }
+}
+
+void Engine::startBackgroundTimer() {
+    if (backgroundTimerId_ >= 0) return;
+    lastBackgroundTime_ = nowMs();
+    backgroundTimerId_ = emscripten_set_interval(Engine::backgroundThunk, 16.0, this);
+}
+
+void Engine::stopBackgroundTimer() {
+    if (backgroundTimerId_ < 0) return;
+    emscripten_clear_interval(backgroundTimerId_);
+    backgroundTimerId_ = -1;
+}
+
+void Engine::backgroundThunk(void* userData) {
+    Engine* self = static_cast<Engine*>(userData);
+    if (self) self->backgroundTick();
+}
+
+void Engine::backgroundTick() {
+    if (!running_ || renderingEnabled_) return;
+    const double t = nowMs();
+    double elapsed = (t - lastBackgroundTime_) * 0.001;
+    lastBackgroundTime_ = t;
+    if (!std::isfinite(elapsed) || elapsed <= 0.0) return;
+    elapsed = std::min(elapsed, 2.0);
+
+    Scene* s = scene_;
+    if (s) {
+        float remaining = float(elapsed);
+        while (remaining > 1e-5f) {
+            const float dt = std::min(remaining, 0.1f);
+            if (!paused_) {
+                s->time += dt * timeScale_;
+                if (s->onUpdate) s->onUpdate(dt, s->time);
+            }
+            remaining -= dt;
+        }
+    }
+    if (callbacks_.onFrame) callbacks_.onFrame(float(elapsed), *this);
 }
 
 void Engine::setTimeScale(float scale) { timeScale_ = std::max(0.01f, std::min(4.0f, scale)); }
@@ -313,6 +370,7 @@ void Engine::frameThunk(void* userData) {
 
 void Engine::tick() {
     if (!running_) return;
+    if (!renderingEnabled_) return;
     if (resizeQueued_) {
         resizeQueued_ = false;
         applySize();

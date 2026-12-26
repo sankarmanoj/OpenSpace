@@ -1,10 +1,19 @@
-// Long Ascent — Earth satellite-map textures for the orbit scene.
-// Internal to the orbit scene: not part of the public game headers.
+// Long Ascent — shared Earth satellite-map textures.
+// Used by both the low-orbit scene and the high-altitude launch hand-off.
 #pragma once
 
 #include "pookoo/material.hpp"
 
 namespace game::orbit {
+
+/** The three satellite maps, cached for the lifetime of the page. */
+struct EarthTextureSet {
+    pookoo::TextureAsset* day = nullptr;
+    pookoo::TextureAsset* clouds = nullptr;
+    pookoo::TextureAsset* night = nullptr;
+
+    bool ready() const noexcept { return day && clouds && night; }
+};
 
 /**
  * Reads one of the preloaded Earth canvases from the page (`__earthAssets`).
@@ -14,8 +23,16 @@ namespace game::orbit {
 pookoo::TextureAsset* earthCanvasTexture(const char* key, bool srgb, const char* label);
 
 /**
- * Clears the green channel of the shared procedural planet mask so the orbit
- * scene shows the real coastlines instead of the launch cloud deck.
+ * Returns the shared satellite texture set. The maps are converted from the
+ * page's canvases once, then retained here so either scene can use the same
+ * imagery even after the page canvases are released.
+ */
+const EarthTextureSet& earthTextures();
+
+/**
+ * Clears the green channel of the shared procedural planet mask so the
+ * satellite-map fallback shows the real coastlines instead of the launch cloud
+ * deck.
  */
 pookoo::TextureAsset* clearOrbitClouds(const pookoo::TextureAsset* src);
 

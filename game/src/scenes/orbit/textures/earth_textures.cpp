@@ -1,9 +1,10 @@
-// Long Ascent — Earth satellite-map textures for the orbit scene.
+// Long Ascent — shared Earth satellite-map textures.
 #include "earth_textures.hpp"
 
 #include <utility>
 #include <vector>
 
+#include <emscripten.h>
 #include <emscripten/val.h>
 
 #include "pookoo/canvas2d.hpp"
@@ -22,6 +23,19 @@ TextureAsset* earthCanvasTexture(const char* key, bool srgb, const char* label) 
     if (canvas.isUndefined() || canvas.isNull()) return nullptr;
     Canvas2D source(canvas);
     return textureFromCanvas(source, srgb, true, label);
+}
+
+const EarthTextureSet& earthTextures() {
+    static EarthTextureSet set;
+    if (!set.day) set.day = earthCanvasTexture("day", true, "earth-day-nasa");
+    if (!set.clouds) set.clouds = earthCanvasTexture("clouds", false, "earth-clouds");
+    if (!set.night) set.night = earthCanvasTexture("night", true, "earth-night");
+    if (set.ready()) {
+        // Both scenes now share the wasm-side pixel buffers, so the page
+        // canvases are no longer needed after the first successful copy.
+        EM_ASM({ try { if (window.__earthAssets) window.__earthAssets.canvases = null; } catch (_) {} });
+    }
+    return set;
 }
 
 TextureAsset* clearOrbitClouds(const TextureAsset* src) {

@@ -125,7 +125,8 @@ bool isFlightHeldKey(const std::string& code) {
 bool isFlightDiscreteKey(const std::string& code) {
     return code == "Space" || code == "KeyT" || code == "KeyF" || code == "KeyR" ||
            code == "KeyZ" || code == "KeyX" || code == "Backspace" || code == "Escape" ||
-           code == "KeyH";
+           code == "KeyH" || code == "Comma" || code == "Period" || code == "KeyM" ||
+           code == "Digit6";
 }
 
 bool isOrbitHeldKey(const std::string& code) {
@@ -181,6 +182,21 @@ Rig rigFromPreset(const CameraPreset& preset, float yOffset = 0.0f) {
     return r;
 }
 
+// The global map framing. OrbitScene has the same camera in its preset list;
+// the Meridian map uses this shared framing so the projected ascent is shown
+// around the same planet focus from the pad, every staging event and coast.
+const CameraPreset& orbitMapCameraPreset() {
+    static const CameraPreset preset{
+        "map", "Map", "EARTH · ORBIT MAP", "The Complete Orbit",
+        "APOAPSIS · PERIAPSIS · VEHICLE",
+        "The full projected orbit around Earth, with the vehicle's attitude, apoapsis and periapsis marked.",
+        {-400000.0f, -PLANET_RADIUS + 230000.0f, 2200000.0f},
+        {-400000.0f, -PLANET_RADIUS, 0.0f}, 50.0f,
+        {0.004f, 0.002f, 0.04f},
+    };
+    return preset;
+}
+
 float easeInOutCubic(float t) {
     return t < 0.5f ? 4.0f * t * t * t : 1.0f - std::pow(-2.0f * t + 2.0f, 3.0f) / 2.0f;
 }
@@ -211,6 +227,8 @@ bool contextMenuCb(int eventType, const EmscriptenMouseEvent* event, void* userD
 bool keyDownCb(int eventType, const EmscriptenKeyboardEvent* event, void* userData);
 bool keyUpCb(int eventType, const EmscriptenKeyboardEvent* event, void* userData);
 bool blurCb(int eventType, const EmscriptenFocusEvent* event, void* userData);
+bool focusCb(int eventType, const EmscriptenFocusEvent* event, void* userData);
+bool visibilityCb(int eventType, const EmscriptenVisibilityChangeEvent* event, void* userData);
 
 void assetPollCb(void* userData);
 
@@ -233,10 +251,13 @@ struct App {
 
     bool ready_ = false;
     bool paused_ = false;
+    bool windowFocused_ = true;
+    bool pageVisible_ = true;
     bool autoCamera_ = true;
     bool flightMode_ = false;
     bool orbitControlMode_ = false;
     bool orbitMapMode_ = false;
+    bool flightMapMode_ = false;
     bool resultOpen_ = false;
     bool resultSuccess_ = false;
     std::string resultDetail_;
@@ -252,11 +273,16 @@ struct App {
     double pointerY_ = 0.0;
     Rig rig_;
     Rig orbitMapReturnRig_;
+    Rig flightMapReturnRig_;
     std::optional<Transition> transition_;
     double driftTime_ = 0.0;
     float driftWeight_ = 0.0f;
     UserInput user_;
     UserInput orbitMapReturnUser_;
+    UserInput flightMapReturnUser_;
+    const CameraPreset* flightMapReturnPreset_ = nullptr;
+    Vec3 flightMapReturnCraftPos_{0.0f, 0.0f, 0.0f};
+    float flightMapReturnDriftWeight_ = 0.0f;
     bool dragging_ = false;
     double dragX_ = 0.0;
     double dragY_ = 0.0;
@@ -331,6 +357,7 @@ struct App {
     void cycleQuality();
     void setPaused(bool value, bool silent);
     void setHudHidden(bool hidden);
+    void updateRenderPolicy();
     void refreshHud();
     void dispatchHud(const HudHit& hit);
 
@@ -357,6 +384,9 @@ struct App {
     void startOrbitControl();
     void stopOrbitControl();
     void toggleOrbitMap();
+    bool mapViewActive() const;
+    void toggleMeridianMap();
+    void closeMeridianMap(bool restoreCamera);
     void syncOrbitInput();
     void clearOrbitKeys();
     void bindOrbitController();
@@ -425,6 +455,14 @@ const std::vector<CameraPreset>& App::presets() const {
     if (sceneId_ == "orbit") {
         if (orbit_) return orbit_->cameraPresets();
     } else if (meridian_) {
+        if (flightMapMode_) {
+            // The launch-map framing joins the camera list only while it is
+            // open, so the normal five Meridian tabs stay unchanged.
+            static std::vector<CameraPreset> withMap;
+            withMap = meridian_->cameraPresets();
+            withMap.push_back(orbitMapCameraPreset());
+            return withMap;
+        }
         return meridian_->cameraPresets();
     }
     static const std::vector<CameraPreset> empty;
@@ -516,6 +554,12 @@ void App::announceSceneSelection(const CameraPreset* preset) {
 
 void App::setPreset(const std::string& id, bool instant, bool silent) {
     if (orbitControlMode_) return;
+    if (!orbitActive() && id == "map") {
+        if (flightMapMode_) closeMeridianMap(true);
+        else toggleMeridianMap();
+        return;
+    }
+    if (flightMapMode_) closeMeridianMap(true);
     const CameraPreset* preset = presetById(id);
     if (!preset) return;
     applyPresetToInterface(preset, !instant);
@@ -555,6 +599,7 @@ void App::setPreset(const std::string& id, bool instant, bool silent) {
 
 void App::switchScene(const std::string& id, bool silent) {
     if (!ready_ || !engine_ || flightMode_ || orbitControlMode_) return;
+    if (flightMapMode_) closeMeridianMap(true);
     const std::string next = id == "orbit" ? "orbit" : "meridian";
     if (next == sceneId_) return;
     if (next == "orbit") {
@@ -635,6 +680,10 @@ void App::setHudHidden(bool hidden) {
     hud_.invalidate();
 }
 
+void App::updateRenderPolicy() {
+    if (engine_) engine_->setRenderingEnabled(windowFocused_ && pageVisible_);
+}
+
 void App::dispatchHud(const HudHit& hit) {
     if (hit.action == HudAction::None) return;
     switch (hit.action) {
@@ -694,8 +743,7 @@ void App::dispatchHud(const HudHit& hit) {
             break;
         }
         case HudAction::OrbitMap:
-            if (orbitControlMode_) toggleOrbitMap();
-            else if (orbitActive()) setPreset(currentPreset_ && currentPreset_->id == "map" ? "orbit" : "map", false, false);
+            toggleOrbitMap();
             break;
         case HudAction::None:
             break;
@@ -741,7 +789,7 @@ void App::refreshHud() {
     frame.autoCamera = autoCamera_;
     frame.flightMode = flightMode_;
     frame.orbitControlMode = orbitControlMode_;
-    frame.orbitMapMode = orbitMapMode_;
+    frame.orbitMapMode = mapViewActive();
     frame.resultOpen = resultOpen_;
     frame.resultSuccess = resultSuccess_;
     frame.resultDetail = resultDetail_;
@@ -948,6 +996,7 @@ void App::handleFlightEvent(const FlightEvent& ev) {
 
 void App::startFlightMode() {
     if (!ready_ || !engine_ || !scene_ || !flight_ || flightMode_ || orbitActive()) return;
+    if (flightMapMode_) closeMeridianMap(true);
     flightMode_ = true;
     resultOpen_ = false;
     resultSuccess_ = false;
@@ -980,6 +1029,7 @@ void App::startFlightMode() {
 
 void App::resetFlightMode() {
     if (!flightMode_) return;
+    if (flightMapMode_) closeMeridianMap(true);
     if (flight_) flight_->reset();
     flightMode_ = false;
     clearFlightKeys();
@@ -1099,8 +1149,18 @@ void App::stopOrbitControl() {
     syncHookFacade();
 }
 
+bool App::mapViewActive() const {
+    return orbitMapMode_ || flightMapMode_ ||
+           (orbitActive() && currentPreset_ && currentPreset_->id == "map");
+}
+
 void App::toggleOrbitMap() {
-    if (!ready_ || !engine_ || !orbit_ || !orbitActive() || flightMode_) return;
+    if (!ready_ || !engine_ || !scene_) return;
+    if (!orbitActive()) {
+        toggleMeridianMap();
+        return;
+    }
+    if (!orbit_ || !orbitActive() || flightMode_) return;
     OrbitPodController* controller = orbitController();
     if (!controller) return;
     if (orbitControlMode_) {
@@ -1134,6 +1194,65 @@ void App::toggleOrbitMap() {
     }
     const bool map = currentPreset_ && currentPreset_->id == "map";
     setPreset(map ? "orbit" : "map", false, false);
+}
+
+void App::toggleMeridianMap() {
+    if (!meridian_ || !flight_) return;
+    if (!flightMapMode_) {
+        if (transition_) cancelTransitionForControl();
+        flightMapReturnRig_ = rig_;
+        flightMapReturnUser_ = user_;
+        flightMapReturnPreset_ = currentPreset_;
+        flightMapReturnCraftPos_ = flight_->pos;
+        flightMapReturnDriftWeight_ = driftWeight_;
+        const CameraPreset& mapPreset = orbitMapCameraPreset();
+        rig_ = rigFromPreset(mapPreset, 0.0f);
+        user_ = UserInput{};
+        hasRig_ = true;
+        transition_.reset();
+        driftTime_ = 0.0;
+        driftWeight_ = 0.0f;
+        flightMapMode_ = true;
+        currentPreset_ = &mapPreset;
+        meridian_->setMapView(true);
+        applyRig(displayRig());
+        meridian_->syncOrbitMap();
+        if (flightMode_) {
+            showFlightEvent("ORBIT MAP", "Projected ascent orbit \xC2\xB7 M returns to the vehicle", "info");
+        } else {
+            toast("Orbit map");
+        }
+    } else {
+        closeMeridianMap(true);
+    }
+    refreshHookPresets();
+    hud_.invalidate();
+    syncHookFacade();
+}
+
+void App::closeMeridianMap(bool restoreCamera) {
+    if (!flightMapMode_) return;
+    flightMapMode_ = false;
+    if (meridian_) meridian_->setMapView(false);
+    if (restoreCamera && flightMapReturnPreset_) {
+        currentPreset_ = flightMapReturnPreset_;
+        rig_ = flightMapReturnRig_;
+        user_ = flightMapReturnUser_;
+        hasRig_ = true;
+        transition_.reset();
+        driftTime_ = 0.0;
+        driftWeight_ = flightMapReturnDriftWeight_;
+        // The simulation keeps running behind the map. Re-centre the saved
+        // tracking rig on wherever the vehicle has moved in the meantime.
+        if (flightMode_ && flight_) {
+            rig_.target = v3Add(rig_.target, v3Sub(flight_->pos, flightMapReturnCraftPos_));
+        }
+        applyRig(displayRig());
+        if (meridian_) meridian_->syncOrbitMap();
+    }
+    refreshHookPresets();
+    hud_.invalidate();
+    syncHookFacade();
 }
 
 void App::showOrbitEvent(const std::string& title, const std::string& detail, const std::string& type) {
@@ -1181,7 +1300,22 @@ void App::onEnginePreRender(float dt) {
         // flight physics there before rendering. Pose the tracking camera
         // after that update so the vehicle and its follow target are rendered
         // from the same simulation state.
-        if (!paused_) updateFlightCamera(dt);
+        if (!paused_ && !flightMapMode_) updateFlightCamera(dt);
+        if (flightMapMode_ && meridian_) {
+            scene_->camera.near = 10.0f;
+            scene_->camera.far = 8000000.0f;
+            applyRig(displayRig());
+            meridian_->syncOrbitMap();
+        }
+        return;
+    }
+    if (flightMapMode_ && meridian_) {
+        // Pre-launch map: the same planet framing as the in-flight map, applied
+        // after the Meridian scene has updated for this frame.
+        scene_->camera.near = 10.0f;
+        scene_->camera.far = 8000000.0f;
+        applyRig(displayRig());
+        meridian_->syncOrbitMap();
         return;
     }
     if (orbitControlMode_) {
@@ -1218,6 +1352,10 @@ void App::onEngineFrame(float dt) {
     if (!ready_ || !scene_) return;
     if (!hookScene_.isUndefined() && !hookScene_.isNull()) {
         hookScene_.set("time", static_cast<double>(scene_->time));
+    }
+    if (engine_ && !engine_->renderingEnabled()) {
+        syncHookFacade();
+        return;
     }
     refreshHud();
     syncHookFacade();
@@ -1303,15 +1441,12 @@ void App::bootStart() {
     refreshSceneUi();
 
     setLoader("Awakening the renderer", 7);
-    if (bootSceneId_ == "orbit") {
-        // The orbit scene paints the Earth from real satellite maps. Give the
-        // page's image preload a moment to finish before building its textures.
-        setLoader("Fetching Earth imagery", 12);
-        earthAssetTicks_ = 0;
-        awaitEarthAssetsThenBoot();
-    } else {
-        nextFrame([this]() { this->bootCheckGpuAndInit(); });
-    }
+    // Both scenes build their globe from the page's preloaded Earth canvases:
+    // orbit immediately, and Meridian for the high-altitude hand-off. Wait for
+    // the same shared maps before either scene's textures are created.
+    setLoader("Fetching Earth imagery", 12);
+    earthAssetTicks_ = 0;
+    awaitEarthAssetsThenBoot();
 }
 
 bool App::earthAssetsReady() {
@@ -1361,6 +1496,7 @@ void App::bootCheckGpuAndInit() {
     callbacks.onBeforeRender = [this](float dt, Engine&) { this->onEnginePreRender(dt); };
 
     engine_ = std::make_unique<Engine>("#stage", qualityName_, std::move(callbacks));
+    engine_->setRenderingEnabled(windowFocused_ && pageVisible_);
     engine_->init([this]() { this->onEngineReady(); },
                   [this](const std::string& message) { this->showError(message); });
 }
@@ -1539,6 +1675,7 @@ val App::flightStateVal() {
     out.set("mass", s.mass);
     out.set("throttle", s.throttle);
     out.set("missionTime", s.missionTime);
+    out.set("timeWarp", s.timeWarp);
     out.set("sasOn", s.sasOn);
     out.set("sasMode", s.sasMode);
     out.set("sasModeLabel", s.sasModeLabel);
@@ -1600,6 +1737,7 @@ void App::createHook() {
     h.set("version", std::string("0.1.0"));
 
     h.set("sceneId", sceneId_);
+    h.set("mapView", false);
     h.set("setScene", val::module_property("pookooAppSetScene"));
     h.set("setPreset", val::module_property("pookooAppSetPreset"));
     h.set("setQuality", val::module_property("pookooAppSetQuality"));
@@ -1644,6 +1782,7 @@ void App::createHook() {
     envRootObj.set("visible", true);
     val planetRootObj = val::object();
     planetRootObj.set("visible", false);
+    planetRootObj.set("satelliteMaps", false);
     val planetObj = val::object();
     planetObj.set("root", planetRootObj);
     val userDataObj = val::object();
@@ -1682,10 +1821,12 @@ void App::createFlightFacade(val hook) {
     flt.set("altitude", 0.0);
     flt.set("missionTime", 0.0);
     flt.set("throttle", 1.0);
+    flt.set("timeWarp", 1.0);
     flt.set("sasOn", false);
     flt.set("sasMode", 0);
     flt.set("rcsOn", false);
     flt.set("planetView", false);
+    flt.set("mapView", false);
     flt.set("stageIndex", 0);
     flt.set("maxQPeak", 0.0);
     flt.set("q", quatVal(Quat{}));
@@ -1723,6 +1864,7 @@ void App::createFlightFacade(val hook) {
 
     flt.set("update", val::module_property("pookooAppFlightUpdate"));
     flt.set("stage", val::module_property("pookooAppFlightStage"));
+    flt.set("stepTimeWarp", val::module_property("pookooAppFlightStepTimeWarp"));
     hook.set("flight", flt);
 
     hookFlight_ = flt;
@@ -1787,7 +1929,7 @@ void App::syncOrbitFacade() {
         hookOrbit_.set("engineThrust", 0.0);
         hookOrbit_.set("q", quatVal(Quat{}));
         hookOrbit_.set("nose", vecVal(Vec3{0.0f, 1.0f, 0.0f}));
-        hookOrbit_.set("mapView", false);
+        hookOrbit_.set("mapView", mapViewActive());
         return;
     }
     hookOrbit_.set("active", orbitControlMode_);
@@ -1812,12 +1954,13 @@ void App::syncOrbitFacade() {
     const Quat q = controller->orientation();
     hookOrbit_.set("q", quatVal(q));
     hookOrbit_.set("nose", vecVal(quatRotate(q, Vec3{0.0f, 1.0f, 0.0f})));
-    hookOrbit_.set("mapView", orbitMapMode_ || (currentPreset_ && currentPreset_->id == "map"));
+    hookOrbit_.set("mapView", mapViewActive());
 }
 
 void App::syncHookFacade() {
     if (!hookCreated_) return;
     hook_.set("sceneId", sceneId_);
+    hook_.set("mapView", mapViewActive());
     if (scene_) {
         hookScene_.set("time", static_cast<double>(scene_->time));
         hookSceneSky_.set("starIntensity", scene_->sky.starIntensity);
@@ -1840,9 +1983,11 @@ void App::syncHookFacade() {
                 hookSceneEnvRoot_.set("visible", environmentRoot->visible);
             }
             hookScenePlanetRoot_.set("visible", meridian_->planet().visible);
+            hookScenePlanetRoot_.set("satelliteMaps", meridian_->planet().usesSatelliteMaps());
         } else if (sceneId_ == "orbit" && orbit_) {
             hookSceneEnvRoot_.set("visible", false);
             hookScenePlanetRoot_.set("visible", orbit_->planet().visible);
+            hookScenePlanetRoot_.set("satelliteMaps", orbit_->planet().usesSatelliteMaps());
         }
     }
     if (flight_) {
@@ -1853,11 +1998,13 @@ void App::syncHookFacade() {
         hookFlight_.set("spaceReached", flight_->spaceReached);
         hookFlight_.set("altitude", flight_->altitude);
         hookFlight_.set("missionTime", flight_->missionTime);
+        hookFlight_.set("timeWarp", flight_->timeWarp());
         hookFlight_.set("throttle", flight_->throttle);
         hookFlight_.set("sasOn", flight_->sasOn);
         hookFlight_.set("sasMode", flight_->sasMode);
         hookFlight_.set("rcsOn", flight_->rcsOn);
         hookFlight_.set("planetView", flight_->planetViewActive());
+        hookFlight_.set("mapView", flightMapMode_ && !orbitActive());
         hookFlight_.set("stageIndex", flight_->currentStageIndex());
         hookFlight_.set("maxQPeak", flight_->peakQ());
         hookFlight_.set("q", quatVal(flight_->q));
@@ -1909,6 +2056,9 @@ void App::debugEngineSetPaused(bool paused) {
 // ---------------------------------------------------------------------------
 
 void App::wireUi() {
+    pageVisible_ = EM_ASM_INT({
+        try { return document.hidden ? 0 : 1; } catch (e) { return 1; }
+    }) != 0;
     emscripten_set_mousedown_callback("#stage", this, true, mouseDownCb);
     emscripten_set_mousemove_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, this, false, mouseMoveCb);
     emscripten_set_mouseup_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, this, false, mouseUpCb);
@@ -1922,6 +2072,8 @@ void App::wireUi() {
     emscripten_set_keydown_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, this, true, keyDownCb);
     emscripten_set_keyup_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, this, true, keyUpCb);
     emscripten_set_blur_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, this, false, blurCb);
+    emscripten_set_focus_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, this, false, focusCb);
+    emscripten_set_visibilitychange_callback(this, false, visibilityCb);
 }
 
 // ---------------------------------------------------------------------------
@@ -2116,12 +2268,20 @@ bool keyDownCb(int, const EmscriptenKeyboardEvent* event, void* userData) {
                 if (app->flight_) app->flight_->setThrottle(1.0f);
             } else if (code == "KeyX") {
                 if (app->flight_) app->flight_->setThrottle(0.0f);
+            } else if (code == "Comma") {
+                if (app->flight_) app->flight_->stepTimeWarp(-1);
+            } else if (code == "Period") {
+                if (app->flight_) app->flight_->stepTimeWarp(1);
             } else if (code == "Backspace") {
                 app->resetFlightMode();
             } else if (code == "Escape") {
                 app->setPaused(!app->paused_, false);
             } else if (code == "KeyH") {
                 app->setHudHidden(!app->hudHidden_);
+            } else if (code == "KeyM") {
+                app->toggleOrbitMap();
+            } else if (code == "Digit6") {
+                app->toggleOrbitMap();
             }
         }
         app->syncHookFacade();
@@ -2172,13 +2332,17 @@ bool keyDownCb(int, const EmscriptenKeyboardEvent* event, void* userData) {
             app->setPreset(list[index].id, false, false);
             return true;
         }
+        if (k[0] == '6' && !app->orbitActive()) {
+            app->toggleOrbitMap();
+            return true;
+        }
         return false;
     }
     if (k == "a") { app->setAutoCamera(!app->autoCamera_, false); return true; }
     if (k == "q") { app->cycleQuality(); return true; }
     if (k == "f") { app->toggleFullscreen(); return true; }
     if (k == "h") { app->setHudHidden(!app->hudHidden_); return true; }
-    if (k == "m" && app->orbitActive()) { app->toggleOrbitMap(); return true; }
+    if (k == "m") { app->toggleOrbitMap(); return true; }
     if (k == "r") { app->resetView(); return true; }
     return false;
 }
@@ -2215,6 +2379,24 @@ bool blurCb(int, const EmscriptenFocusEvent*, void* userData) {
         app->orbitKeys_.clear();
         app->syncOrbitInput();
     }
+    app->windowFocused_ = false;
+    app->updateRenderPolicy();
+    return false;
+}
+
+bool focusCb(int, const EmscriptenFocusEvent*, void* userData) {
+    App* app = static_cast<App*>(userData);
+    if (!app) return false;
+    app->windowFocused_ = true;
+    app->updateRenderPolicy();
+    return false;
+}
+
+bool visibilityCb(int, const EmscriptenVisibilityChangeEvent* event, void* userData) {
+    App* app = static_cast<App*>(userData);
+    if (!app) return false;
+    app->pageVisible_ = !(event && event->hidden);
+    app->updateRenderPolicy();
     return false;
 }
 
@@ -2270,10 +2452,15 @@ val appGetUiState() {
     o.set("hudHidden", g_app->hudHidden_);
     o.set("flightMode", g_app->flightMode_);
     o.set("orbitControlMode", g_app->orbitControlMode_);
-    o.set("orbitMapMode", g_app->orbitMapMode_);
+    o.set("orbitMapMode", g_app->mapViewActive());
+    o.set("mapView", g_app->mapViewActive());
     o.set("resultOpen", g_app->resultOpen_);
     o.set("resultSuccess", g_app->resultSuccess_);
     o.set("quality", g_app->qualityName_);
+    o.set("timeWarp", g_app->flight_ ? g_app->flight_->timeWarp() : 1.0f);
+    o.set("rendering", g_app->engine_ ? g_app->engine_->renderingEnabled() : false);
+    o.set("windowFocused", g_app->windowFocused_);
+    o.set("pageVisible", g_app->pageVisible_);
     o.set("hudTextureWidth", g_app->hud_.textureWidth());
     o.set("hudTextureHeight", g_app->hud_.textureHeight());
     o.set("hudPixelScale", g_app->hudPixelScale_);
@@ -2366,6 +2553,11 @@ void appFlightUpdate(val dt, val time) {
 void appFlightStage() {
     if (g_app) g_app->debugFlightStage();
 }
+void appFlightStepTimeWarp(val direction) {
+    if (!g_app || !g_app->flight_) return;
+    g_app->flight_->stepTimeWarp(direction.as<int>());
+    g_app->syncHookFacade();
+}
 void appEngineSetPaused(val value) {
     if (g_app) g_app->debugEngineSetPaused(valTruthy(value));
 }
@@ -2394,6 +2586,7 @@ EMSCRIPTEN_BINDINGS(game_app) {
     emscripten::function("pookooAppHudButtons", &appHudButtons);
     emscripten::function("pookooAppFlightUpdate", &appFlightUpdate);
     emscripten::function("pookooAppFlightStage", &appFlightStage);
+    emscripten::function("pookooAppFlightStepTimeWarp", &appFlightStepTimeWarp);
     emscripten::function("pookooAppEngineSetPaused", &appEngineSetPaused);
     emscripten::function("pookooAppSetSceneTime", &appSetSceneTime);
 }

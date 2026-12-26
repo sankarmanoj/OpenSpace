@@ -47,6 +47,13 @@ canvas's native resolution rather than upscaled from a smaller HUD bitmap.*
    interaction uses hit regions recorded while the engine paints; the same
    regions drive mouse and touch input. The layout is responsive: the desktop
    cockpit compresses into a thumb-reachable deck on phone-sized screens.
+6. **Read the instrument, not the chrome.** Instrument labels are sized to be
+   read at arm's length, and a readout cell spends its width on the label and
+   value rather than on gutters: the label sits to the left of its value on the
+   same optical centre line, so there is no dead band below the text or beside
+   the digits. The stage column is filled by its IGNITE/STAGE throw-key, with
+   the SPACE cap and the SAS/RCS/mode chips packed underneath it instead of
+   floating across the throttle and G banks.
 
 ## What is on screen
 
@@ -59,18 +66,25 @@ canvas's native resolution rather than upscaled from a smaller HUD bitmap.*
   status annunciator, headline, briefing and the orange launch / blue orbit
   pilot key. The range clock follows scene time.
 - **Flight data bank** — six Nixie channels (altitude, vertical speed,
-  downrange, TWR, mass, max Q), an objective bar and a compact key legend.
+  downrange, TWR, mass, max Q) in tight label/value cells, an objective bar and
+  a compact key legend.
+  Its header carries a WARP ×1–×100 badge, and the mission-clock phase chip
+  reports WARP ×N while launch time is compressed; both read the same flight
+  time-warp state as the keyboard controls.
   Above 70 km the right-hand bank becomes the **trajectory** instrument: a
   ballistic profile chart with the planet limb, atmosphere, 100 km line,
   current position and estimated apogee, plus altitude, vertical speed,
-  apoapsis estimate and time-to-apoapsis.
+  apoapsis estimate and time-to-apoapsis. An **Orbit map** key sits above the
+  navball (also **M**) and stays available before ignition, in every stage and
+  through the coast; the map is a camera view, so the flight sim keeps running.
 - **Staging rack** — three fixed stage rows with ideal delta-v, propellant
   bars, spend/active states and the vehicle total.
 - **Lower console** — split across the bottom corners so the bottom centre
   stays clear. The bottom-left panel carries the rotary throttle with printed
   270° scale and ivory knob, analog G meter, stage/engine control with a large
-  throw-key, and SAS/RCS/mode chips. The bottom-right panel carries the
-  bezel-mounted navball with the speed display above and heading/pitch below.
+  throw-key, and SAS/RCS/mode chips tucked under that key. The bottom-right
+  panel carries the bezel-mounted navball with the speed display above and
+  heading/pitch below.
   Orbit control uses the same panels with a blue thrust instrument and engine
   key.
 - **Events and result** — an in-engine annunciator banner for launch events

@@ -9,6 +9,7 @@
 
 #include "game/core/world_constants.hpp"
 #include "game/objects/rocket/rocket.hpp"
+#include "game/scenes/orbit/orbit_display.hpp"
 #include "pookoo/canvas2d.hpp"
 #include "pookoo/math.hpp"
 
@@ -72,6 +73,7 @@ struct FlightHudState {
     float mass = 0.0f; // tonnes
     float throttle = 1.0f;
     float missionTime = 0.0f;
+    float timeWarp = 1.0f;
     bool sasOn = false;
     int sasMode = 0;
     std::string sasModeLabel;
@@ -148,6 +150,7 @@ public:
     void toggleSas();
     void cycleSasMode();
     void toggleRcs();
+    void stepTimeWarp(int direction);
 
     // HUD queries.
     FlightHudState getHudState();
@@ -155,6 +158,8 @@ public:
     NavballState getNavballState();
     FlightSummary getSummary();
     BallisticApex ballisticApex() const;
+    /** Projected ascent orbit in the map's planar radial/prograde frame. */
+    OrbitDisplay orbitDisplay() const;
     StageState stageInfo() const;
     FlightFuel getFuel() const;
 
@@ -173,6 +178,8 @@ public:
     bool rcsOn = false;
     float throttle = 1.0f;
     float missionTime = 0.0f;
+    float timeWarp() const;
+    bool timeWarpBlocked() const;
 
     // Read-only state for the diagnostics/test hook facade.
     bool planetViewActive() const { return planetView_; }
@@ -297,6 +304,7 @@ private:
     float maxQ_ = 0.0f;
     float maxAltitude_ = 0.0f;
     float maxSpeed_ = 0.0f;
+    int warpIndex_ = 0;
     struct Flags {
         bool liftoff = false;
         bool tower = false;

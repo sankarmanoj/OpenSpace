@@ -76,6 +76,10 @@ public:
     void stop();
     void setPaused(bool paused);
     bool paused() const { return paused_; }
+    // When rendering is disabled the frame loop stops drawing but a background
+    // simulation pump keeps advancing the scene.
+    void setRenderingEnabled(bool enabled);
+    bool renderingEnabled() const { return renderingEnabled_; }
     void setTimeScale(float scale);
     void setQuality(const std::string& name);
     void applySize();
@@ -103,7 +107,11 @@ private:
     void error(const std::string& message);
     void frame(float dt);
     void tick();
+    void startBackgroundTimer();
+    void stopBackgroundTimer();
+    void backgroundTick();
     static void frameThunk(void* userData);
+    static void backgroundThunk(void* userData);
     static void onAdapter(WGPURequestAdapterStatus status, WGPUAdapter adapter,
                           WGPUStringView message, void* userdata1, void* userdata2);
     static void onDevice(WGPURequestDeviceStatus status, WGPUDevice device,
@@ -132,6 +140,7 @@ private:
     bool ready_ = false;
     bool running_ = false;
     bool paused_ = false;
+    bool renderingEnabled_ = true;
     bool deviceLost_ = false;
     bool frameScheduled_ = false;
     bool resizeQueued_ = false;
@@ -139,6 +148,8 @@ private:
     Size size_;
     Telemetry telemetry_;
     double lastTime_ = 0.0;
+    double lastBackgroundTime_ = 0.0;
+    int backgroundTimerId_ = -1;
     double fpsWindowStart_ = 0.0;
     int fpsFrames_ = 0;
 };

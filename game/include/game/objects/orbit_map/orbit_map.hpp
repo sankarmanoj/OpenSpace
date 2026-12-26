@@ -1,6 +1,8 @@
 // Long Ascent — orbit-map overlay: full orbit ellipse, apsides and craft icon.
 #pragma once
 
+#include <string>
+
 #include "game/core/object.hpp"
 
 namespace pookoo {
@@ -20,7 +22,13 @@ struct OrbitDisplay;
  */
 class OrbitMap final : public Object {
 public:
-    OrbitMap();
+    /**
+     * @param craftName    label painted beside the tracked craft
+     * @param launchVehicle use the launch-vehicle silhouette rather than the
+     *                      RP-01 pod icon (the Meridian flight map draws the
+     *                      Long Ascent 07 stack)
+     */
+    explicit OrbitMap(const std::string& craftName = "RP-01", bool launchVehicle = false);
 
     void sync(const OrbitDisplay& orbit, const pookoo::PerspectiveCamera& camera);
 

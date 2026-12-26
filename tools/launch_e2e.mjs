@@ -305,10 +305,12 @@ async function main() {
         flightPlanet: p.flight.planetView,
         environment: p.scene.userData.environmentRoot.visible,
         planetRoot: p.scene.userData.planet.root.visible,
+        satelliteMaps: p.scene.userData.planet.root.satelliteMaps,
         far: p.scene.camera.far,
       };
     })()`);
     check('high altitude hands off to the scaled-space planet', highView.flightPlanet === true && highView.environment === false && highView.planetRoot === true && highView.far > 1000000, JSON.stringify(highView));
+    check('high-altitude hand-off uses the same real Earth maps as orbit', highView.satelliteMaps === true, JSON.stringify(highView));
     const resultShown = await waitFor('window.__pookoo.getUiState().resultOpen === true', 3000);
     check('mission result dialog appears', resultShown);
     check('mission result reports success', await evaluate('window.__pookoo.getUiState().resultSuccess') === true);
@@ -319,6 +321,43 @@ async function main() {
     await clickHud('continue-flight');
     await sleep(500);
     check('Continue flight dismisses the dialog and resumes time', await evaluate('window.__pookoo.getUiState().resultOpen === false && window.__pookoo.getUiState().paused === false'));
+
+    // --- Time warp ------------------------------------------------------------
+    await key('.', 'Period', 190);
+    await sleep(120);
+    check('time warp refuses to start while the engine burns',
+          await evaluate('window.__pookoo.flight.timeWarp === 1'));
+    await key('x', 'KeyX', 88);
+    await sleep(100);
+    await key('.', 'Period', 190);
+    await sleep(150);
+    const warp = await evaluate('window.__pookoo.getFlightState()');
+    check('Period steps launch time warp to x5', warp.timeWarp === 5,
+          'x' + warp.timeWarp);
+    const warpStart = warp.missionTime;
+    await sleep(700);
+    const warpAfter = await evaluate('window.__pookoo.getFlightState()');
+    check('time warp accelerates flight time', warpAfter.missionTime - warpStart > 1.5,
+          (warpAfter.missionTime - warpStart).toFixed(2) + ' s');
+    await key('.', 'Period', 190);
+    await sleep(100);
+    check('Period advances time warp to x20',
+          await evaluate('window.__pookoo.flight.timeWarp === 20'));
+    await key(',', 'Comma', 188);
+    await sleep(100);
+    check('Comma steps time warp back down',
+          await evaluate('window.__pookoo.flight.timeWarp === 5'));
+    await key(',', 'Comma', 188);
+    await sleep(100);
+    check('Comma returns the flight to real time',
+          await evaluate('window.__pookoo.flight.timeWarp === 1'));
+    await key('.', 'Period', 190);
+    await sleep(100);
+    await key('z', 'KeyZ', 90);
+    await sleep(120);
+    check('opening the throttle drops time warp to x1',
+          await evaluate('window.__pookoo.flight.timeWarp === 1'));
+
     await clickHud('abort');
     await waitFor('window.__pookoo.getUiState().flightMode === false', 3000);
     await sleep(400);

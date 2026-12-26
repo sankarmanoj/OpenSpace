@@ -6,6 +6,7 @@
 #include "game/scenes/meridian/meridian_scene.hpp"
 
 #include <cmath>
+#include <algorithm>
 #include <memory>
 #include <vector>
 
@@ -17,6 +18,7 @@
 #include "game/objects/launch_pad/launch_pad.hpp"
 #include "game/objects/lightning_protection/lightning_protection.hpp"
 #include "game/objects/nerid_planet/nerid_planet.hpp"
+#include "game/objects/orbit_map/orbit_map.hpp"
 #include "game/objects/rocket/rocket.hpp"
 #include "game/objects/service_tower/service_tower.hpp"
 #include "game/objects/tank_farm/tank_farm.hpp"
@@ -24,6 +26,9 @@
 #include "game/objects/vegetation/vegetation.hpp"
 #include "game/objects/water_tower/water_tower.hpp"
 #include "game/scenes/meridian/materials/materials.hpp"
+#include "scenes/orbit/materials/earth_material.hpp"
+#include "scenes/orbit/orbit_constants.hpp"
+#include "scenes/orbit/textures/earth_textures.hpp"
 #include "pookoo/scene.hpp"
 
 #include "effects/effects.hpp"
@@ -130,8 +135,34 @@ MeridianScene::MeridianScene() : GameScene("Meridian Launch Complex") {
     scene_.root.add(environmentRoot_);
 
     // Created after the grouping so it stays outside the local environment.
-    NeridPlanet& planet = createObject<NeridPlanet>(false, true);
+    // Use the same satellite-textured Earth and tilt/spin rig as the orbit
+    // scene so the high-altitude hand-off is a continuation of that world, not
+    // a switch from real geography to a painted placeholder.
+    const orbit::EarthTextureSet& earth = orbit::earthTextures();
+    const bool realEarth = earth.ready();
+    NeridPlanet& planet = realEarth
+        ? createObject<NeridPlanet>(false, false)
+        : createObject<NeridPlanet>(false, true);
     planet_ = &planet;
+    Mesh* surface = planet.surface();
+    if (surface && surface->material) {
+        if (realEarth) {
+            planet.setSurfaceMaterial(
+                orbit::buildEarthMaterial(earth.day, earth.clouds, earth.night), true);
+        } else {
+            orbit::applyOrbitFallbackMaterial(surface->material);
+        }
+    }
+    const orbit::EarthGlobeRig rig = orbit::attachEarthGlobe(planet, "meridian");
+    earthSpin_ = rig.spin;
+    if (Mesh* atmosphere = planet.atmosphere()) atmosphere->visible = !realEarth;
+
+    // The projected-ascent map lives at the planet focus so the same camera
+    // framing works from the pad through every staging event. It is hidden
+    // until the map view is opened.
+    OrbitMap& map = createObject<OrbitMap>("AS-07", true);
+    orbitMap_ = &map;
+    map.position = {0.0f, -PLANET_RADIUS, 0.0f};
 
     scene_.shadowBounds.min = {-66.0f, 0.0f, -70.0f};
     scene_.shadowBounds.max = {66.0f, 117.0f, 66.0f};
@@ -155,7 +186,23 @@ const std::vector<CameraPreset>& MeridianScene::cameraPresets() const {
 
 void MeridianScene::update(float dt, float time) {
     GameScene::update(dt, time);
+    if (earthSpin_) {
+        earthSpin_->rotation.y = orbit::EARTH_SPIN_START - orbit::EARTH_SPIN_RATE * time;
+    }
     if (flight_) flight_->update(dt, time);
+    if (mapView_) {
+        // applyEnvironment() can re-hide the globe at the local-world hand-off
+        // boundaries. The map always needs the planet and a wide clip range,
+        // regardless of the stage or altitude the flight happens to be at.
+        if (environmentRoot_) environmentRoot_->visible = false;
+        if (planet_) {
+            planet_->visible = true;
+            if (Mesh* atmosphere = planet_->atmosphere()) atmosphere->visible = false;
+        }
+        applyMapEnvironment();
+        scene_.camera.near = 10.0f;
+        scene_.camera.far = 8000000.0f;
+    }
 }
 
 Rocket& MeridianScene::rocket() noexcept {
@@ -180,6 +227,108 @@ NeridPlanet& MeridianScene::planet() noexcept {
 
 const NeridPlanet& MeridianScene::planet() const noexcept {
     return *planet_;
+}
+
+void MeridianScene::setMapView(bool visible) noexcept {
+    if (visible == mapView_) return;
+    mapView_ = visible;
+    if (orbitMap_) orbitMap_->visible = visible;
+    if (visible) {
+        if (!mapPlanetSaved_ && planet_) {
+            if (Mesh* surface = planet_->surface()) {
+                if (surface->material) {
+                    mapSavedPlanetClearcoat_ = surface->material->clearcoat;
+                    surface->material->clearcoat = 1.0f;
+                    mapPlanetSaved_ = true;
+                }
+            }
+        }
+        if (!mapEnvironmentSaved_) {
+            mapSavedSky_ = scene_.sky;
+            mapSavedFog_ = scene_.fog;
+            mapEnvironmentSaved_ = true;
+        }
+        applyMapEnvironment();
+        if (environmentRoot_) environmentRoot_->visible = false;
+        if (planet_) {
+            planet_->visible = true;
+            if (Mesh* atmosphere = planet_->atmosphere()) atmosphere->visible = false;
+        }
+        scene_.camera.near = 10.0f;
+        scene_.camera.far = 8000000.0f;
+    } else {
+        if (mapPlanetSaved_ && planet_) {
+            if (Mesh* surface = planet_->surface()) {
+                if (surface->material) surface->material->clearcoat = mapSavedPlanetClearcoat_;
+            }
+            mapPlanetSaved_ = false;
+        }
+        if (mapEnvironmentSaved_) {
+            scene_.sky = mapSavedSky_;
+            scene_.fog = mapSavedFog_;
+            mapEnvironmentSaved_ = false;
+        }
+        const bool planetView = flight_ && flight_->planetViewActive();
+        if (environmentRoot_) environmentRoot_->visible = !planetView;
+        if (planet_) {
+            planet_->visible = planetView;
+            if (Mesh* atmosphere = planet_->atmosphere()) {
+                atmosphere->visible = planetView && !planet_->usesSatelliteMaps();
+            }
+        }
+        scene_.camera.near = 0.25f;
+        scene_.camera.far = planetView ? PLANET_VIEW_FAR : 45000.0f;
+    }
+}
+
+void MeridianScene::applyMapEnvironment() noexcept {
+    // The launch map shares the orbit map's space backdrop: no daytime sky,
+    // cloud deck or ground haze behind the projected trajectory. The flight
+    // controller's applyEnvironment() runs every frame and writes these same
+    // fields, so this is re-applied after it while the map is open.
+    Sky& sky = scene_.sky;
+    sky.skyIntensity = 0.0f;
+    sky.starIntensity = std::max(sky.starIntensity, 1.95f);
+    sky.cloudCoverage = 0.0f;
+    sky.cloudDensity = 0.0f;
+    sky.cloudThickness = 0.0f;
+    sky.cloudSpeed = 0.0f;
+    sky.cirrus = 0.0f;
+    sky.horizonHaze = 0.0f;
+    sky.sunDiskIntensity = 0.5f;
+    // The map light is anchored to the viewer so the whole visible hemisphere
+    // is daylit. Soften the key light to match that face-on angle: the direct
+    // 8.6 of the launch scene would blow the clouds and land out to white.
+    sky.directIntensity = 2.2f;
+    scene_.fog.density = 0.0f;
+    scene_.fog.maxOpacity = 0.0f;
+    updateMapLighting();
+}
+
+void MeridianScene::updateMapLighting() noexcept {
+    // A map camera can swing around the whole planet, so a fixed sun leaves
+    // the globe on its night side at some angles: the procedural planet has
+    // no city lights and the whole disc turns into a dark blue silhouette.
+    // Keep the map's key light anchored to the viewing hemisphere (slightly
+    // above and to one side of the camera) so land, ocean and cloud colours
+    // remain readable from every orbit around the map.
+    const Vec3 center{0.0f, -PLANET_RADIUS, 0.0f};
+    Vec3 toCamera = v3Sub(scene_.camera.position, center);
+    if (v3Len(toCamera) < 1.0f) return;
+    toCamera = v3Normalize(toCamera);
+    Vec3 right = v3Cross(toCamera, Vec3{0.0f, 1.0f, 0.0f});
+    if (v3Len(right) < 1e-4f) right = Vec3{1.0f, 0.0f, 0.0f};
+    else right = v3Normalize(right);
+    Vec3 light = v3Add(v3Scale(toCamera, 0.88f), Vec3{0.0f, 0.32f, 0.0f});
+    light = v3Normalize(v3Add(light, v3Scale(right, 0.18f)));
+    scene_.sky.hasSunDirection = true;
+    scene_.sky.sunDirectionValue = light;
+}
+
+void MeridianScene::syncOrbitMap() {
+    if (!orbitMap_ || !flight_) return;
+    updateMapLighting();
+    orbitMap_->sync(flight_->orbitDisplay(), scene_.camera);
 }
 
 } // namespace game

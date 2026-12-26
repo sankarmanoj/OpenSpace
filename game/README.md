@@ -32,23 +32,32 @@ Every scene entity derives from `game::Object`, which extends the engine's
 `createObject<T>(...)`; the engine scene graph remains non-owning. The two
 concrete scenes are `MeridianScene` and `OrbitScene`. `MeridianScene` owns the
 `Rocket`, `NeridPlanet`, launch-complex objects, effects and the `RocketFlight`
-controller. `OrbitScene` owns the Earth (`NeridPlanet` with the satellite-map
-material), the `RocketPod`, the `OrbitMap` overlay and the orbital controller.
+controller. Its hidden high-altitude globe uses the same shared Earth maps,
+material recipe and tilt/spin rig as orbit. `OrbitScene` owns the Earth
+(`NeridPlanet` with the satellite-map material), the `RocketPod`, the
+`OrbitMap` overlay and the orbital controller.
 
 Shared procedural construction uses `game::PartMap` rather than per-scene
 copies. Meridian materials/textures/effects live under
-`scenes/meridian/{materials,textures,effects}`, and orbit materials/textures
-under `scenes/orbit/{materials,textures}`.
+`scenes/meridian/{materials,textures,effects}`. The Earth texture/material
+helpers live under `scenes/orbit/{materials,textures}` but are shared with
+Meridian's high-altitude globe; their texture set is cached for the page.
 
 ## Orbit map
 
-The Rocket Pod scene includes a full-orbit map:
+Both scenes include the orbit map:
 
 - The sixth orbit camera tab (**Map**, key **6**) frames the complete orbital
   ellipse around Earth.
 - While piloting, the **Orbit map** button in the HUD (or **M**) toggles the
   same view without leaving manual control; **M** again restores the close-up
   pilot camera.
+- The Meridian launch complex has an **Orbit map** key in the explore dock and
+  in the flight HUD at every stage (also **M** and **6**). It projects the live
+  ascent state with the same `OrbitDisplay` ellipse, apsides and craft icon
+  (`AS-07`), including before ignition, while staging and above the 100 km
+  hand-off. The map is a camera view: the flight simulation keeps running and
+  the previous camera, preset and controls return when it closes.
 - `game::OrbitMap` is a type-folder `Object` that draws a luminous orbit ellipse
   through the pod plus billboard `RP-01`, `APOAPSIS` and `PERIAPSIS` labels and
   an RP-01 craft icon that rotates with the pod's attitude. The controller
@@ -57,6 +66,16 @@ The Rocket Pod scene includes a full-orbit map:
   map switches the camera to a wide depth range and uses its own far plane so
   the full globe and orbit fit; the map camera is panned right so the left apsis
   label clears the scene card.
+- `RocketFlight::orbitDisplay()` builds the same snapshot from the launch
+  flight state. `MeridianScene` owns its own `OrbitMap` instance (with a launch
+  vehicle icon and `AS-07` label) and saves/restores the local sky, fog,
+  environment and planet visibility around the map view. While the map is open
+  the scene keeps the scaled planet, wide depth range and space backdrop even
+  when the launch flight crosses the 6 km hand-off.
+- While the map is open the planet's key light follows the viewing hemisphere,
+  and map-mode planet shading softens ocean glints and cloud cover. This keeps
+  the Earth coloured from every map camera angle; closing restores the scene's
+  original sun direction, direct intensity and planet material state.
 
 ## Build
 
@@ -73,8 +92,8 @@ finds every `.cpp` under `game/src` automatically, compiles the game, and links
 `pookoo/build/libpookoo.a`. The page in `web/index.html` loads the generated
 module at the end of the body and versions the loader/WASM URLs per page load,
 so a plain reload picks up a fresh build instead of cached bytes. The page waits
-for the HUD fonts before injecting the module and preloads the three Earth maps
-for the orbit scene.
+for the HUD fonts before injecting the module and preloads the three shared
+Earth maps before either scene is built.
 
 ## Tests
 

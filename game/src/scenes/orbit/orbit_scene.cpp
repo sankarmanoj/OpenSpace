@@ -16,8 +16,6 @@
 #include <memory>
 #include <vector>
 
-#include <emscripten.h>
-
 #include "game/core/world_constants.hpp"
 #include "game/objects/nerid_planet/nerid_planet.hpp"
 #include "game/objects/orbit_map/orbit_map.hpp"
@@ -90,10 +88,8 @@ OrbitScene::OrbitScene() : GameScene("Rocket Pod in Orbit") {
     world.camera.far = PLANET_VIEW_FAR;
 
     // ---- The turning Earth globe -----------------------------------------
-    TextureAsset* earthDay = orbit::earthCanvasTexture("day", true, "earth-day-nasa");
-    TextureAsset* earthClouds = orbit::earthCanvasTexture("clouds", false, "earth-clouds");
-    TextureAsset* earthNight = orbit::earthCanvasTexture("night", true, "earth-night");
-    const bool realEarth = earthDay && earthClouds && earthNight;
+    const orbit::EarthTextureSet& earth = orbit::earthTextures();
+    const bool realEarth = earth.ready();
 
     // When the satellite maps load, skip generating the procedural Nerid
     // atlas and give the planet the Earth material. When they fail, generate
@@ -107,10 +103,7 @@ OrbitScene::OrbitScene() : GameScene("Rocket Pod in Orbit") {
 
     if (surface && surface->material) {
         if (realEarth) {
-            planet.setSurfaceMaterial(orbit::buildEarthMaterial(earthDay, earthClouds, earthNight));
-            // The image pixels now live in wasm-side TextureAssets; release the
-            // page canvases so the 4096 map is not held twice.
-            EM_ASM({ try { if (window.__earthAssets) window.__earthAssets.canvases = null; } catch (_) {} });
+            planet.setSurfaceMaterial(orbit::buildEarthMaterial(earth.day, earth.clouds, earth.night), true);
         } else {
             orbit::applyOrbitFallbackMaterial(surface->material);
         }
@@ -121,31 +114,13 @@ OrbitScene::OrbitScene() : GameScene("Rocket Pod in Orbit") {
     // start-up, with Europe toward the horizon. The surface and atmosphere
     // meshes are moved under this tilt/spin pair and stay centred on the
     // planet's centre at y = -PLANET_RADIUS.
-    Node* earthTilt = new Node("orbit-earth-tilt");
-    Node* earthSpin = new Node("orbit-earth-spin");
-    earthTilt_ = earthTilt;
-    earthSpin_ = earthSpin;
-    if (surface && atmosphere) {
-        planet.rotation = {0.0f, 0.0f, 0.0f};
-        earthTilt->position = {0.0f, -PLANET_RADIUS, 0.0f};
-        earthTilt->rotation = {orbit::EARTH_TILT - PI / 2.0f, 0.0f, 0.0f};
-        earthSpin->rotation = {0.0f, orbit::EARTH_SPIN_START, 0.0f};
-        planet.remove(surface);
-        planet.remove(atmosphere);
-        surface->position = {0.0f, 0.0f, 0.0f};
-        surface->rotation = {0.0f, 0.0f, 0.0f};
-        atmosphere->position = {0.0f, 0.0f, 0.0f};
-        atmosphere->rotation = {0.0f, 0.0f, 0.0f};
-        earthSpin->add(surface);
-        earthSpin->add(atmosphere);
-        earthTilt->add(earthSpin);
-        planet.add(earthTilt);
-        surface->dynamic = true;
-        // The shared 70 km additive shell is sized for the high-altitude flight
-        // hand-off. Seen from low orbit it reads as a second blue disc hovering
-        // above the globe, so the planet shader's own limb haze is the airglow.
-        atmosphere->visible = false;
-    }
+    const orbit::EarthGlobeRig rig = orbit::attachEarthGlobe(planet, "orbit");
+    earthTilt_ = rig.tilt;
+    earthSpin_ = rig.spin;
+    // The shared 70 km additive shell is sized for the high-altitude flight
+    // hand-off. Seen from low orbit it reads as a second blue disc hovering
+    // above the globe, so the planet shader's own limb haze is the airglow.
+    if (atmosphere) atmosphere->visible = false;
 
     // ---- The rocket pod ---------------------------------------------------
     RocketPod& pod = createObject<RocketPod>();
@@ -263,11 +238,39 @@ void OrbitScene::setMapView(bool visible) noexcept {
     mapView_ = visible;
     if (orbitMap_) orbitMap_->visible = visible;
     if (visible) {
+        if (!mapSunSaved_) {
+            mapSavedHasSunDirection_ = scene_.sky.hasSunDirection;
+            mapSavedSunDirection_ = scene_.sky.sunDirectionValue;
+            mapSavedDirectIntensity_ = scene_.sky.directIntensity;
+            mapSunSaved_ = true;
+        }
+        if (!mapPlanetSaved_ && planet_) {
+            if (Mesh* surface = planet_->surface()) {
+                if (surface->material) {
+                    mapSavedPlanetClearcoat_ = surface->material->clearcoat;
+                    surface->material->clearcoat = 1.0f;
+                    mapPlanetSaved_ = true;
+                }
+            }
+        }
         // The map camera sits far enough out to frame the whole orbit; widen
         // the depth range so the far side of the planet is not clipped.
         scene_.camera.near = 10.0f;
         scene_.camera.far = 8000000.0f;
+        updateMapLighting();
     } else {
+        if (mapSunSaved_) {
+            scene_.sky.hasSunDirection = mapSavedHasSunDirection_;
+            scene_.sky.sunDirectionValue = mapSavedSunDirection_;
+            scene_.sky.directIntensity = mapSavedDirectIntensity_;
+            mapSunSaved_ = false;
+        }
+        if (mapPlanetSaved_ && planet_) {
+            if (Mesh* surface = planet_->surface()) {
+                if (surface->material) surface->material->clearcoat = mapSavedPlanetClearcoat_;
+            }
+            mapPlanetSaved_ = false;
+        }
         scene_.camera.near = 0.8f;
         scene_.camera.far = PLANET_VIEW_FAR;
     }
@@ -275,7 +278,29 @@ void OrbitScene::setMapView(bool visible) noexcept {
 
 void OrbitScene::syncOrbitMap() {
     if (!orbitMap_ || !controller_) return;
+    updateMapLighting();
     orbitMap_->sync(controller_->orbitDisplay(), scene_.camera);
+}
+
+void OrbitScene::updateMapLighting() noexcept {
+    // The real Earth map goes dark on the night side as the map camera orbits,
+    // losing its geographic colour apart from sparse city lights. Keep a
+    // camera-anchored key light while the map is open so the visible hemisphere
+    // stays daylit from every angle; the scene's real sun is restored when the
+    // map closes.
+    if (!mapView_) return;
+    scene_.sky.directIntensity = 2.2f;
+    const Vec3 center{0.0f, -PLANET_RADIUS, 0.0f};
+    Vec3 toCamera = v3Sub(scene_.camera.position, center);
+    if (v3Len(toCamera) < 1.0f) return;
+    toCamera = v3Normalize(toCamera);
+    Vec3 right = v3Cross(toCamera, Vec3{0.0f, 1.0f, 0.0f});
+    if (v3Len(right) < 1e-4f) right = Vec3{1.0f, 0.0f, 0.0f};
+    else right = v3Normalize(right);
+    Vec3 light = v3Add(v3Scale(toCamera, 0.88f), Vec3{0.0f, 0.32f, 0.0f});
+    light = v3Normalize(v3Add(light, v3Scale(right, 0.18f)));
+    scene_.sky.hasSunDirection = true;
+    scene_.sky.sunDirectionValue = light;
 }
 
 } // namespace game

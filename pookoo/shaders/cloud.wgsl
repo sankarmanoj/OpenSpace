@@ -1,11 +1,12 @@
 // Pookoo — world-space volumetric cloud layer.
 //
 // Runs after the opaque scene has been resolved and before transparent decals
-// and particles are drawn. It reconstructs the view ray, intersects a real slab
-// of cloud at sky altitude and ray-marches a 3D noise field through it. Because
-// the field lives in world space, the clouds hold their position in the sky:
-// the camera moving, or the rocket climbing through the deck, produces true
-// parallax and the deck can be flown through rather than painted on the sky.
+// and particles are drawn. It reconstructs the view ray, intersects the vertical
+// envelope of the cloud field at sky altitude and ray-marches a 3D noise field
+// through it. Because the field lives in world space, the clouds hold their
+// position in the sky: the camera moving, or the rocket climbing through the
+// deck, produces true parallax and the deck can be flown through rather than
+// painted on the sky.
 //
 
 struct Frame {
@@ -30,7 +31,7 @@ struct Frame {
   pointColor: array<vec4<f32>, 4>,
   shadowParams: vec4<f32>,
   envParams: vec4<f32>,
-  cloudOffset: vec4<f32>,     // xy world-space field offset (m), z slab thickness (m), w unused
+  cloudOffset: vec4<f32>,     // xy world-space field offset (m), z nominal layer thickness (m), w unused
 };
 
 @group(0) @binding(0) var hdrTex: texture_2d<f32>;
@@ -64,6 +65,18 @@ fn vs_cloud(@builtin(vertex_index) vi: u32) -> VSOut {
 fn interleavedGradientNoise(p: vec2<f32>) -> f32 {
   return fract(52.9829189 * fract(dot(p, vec2<f32>(0.06711056, 0.00583715))));
 }
+
+// A single flat slab makes every cumulus base sit on the same horizontal plane.
+// The low-frequency weather sample instead sets a local base and depth for each
+// bank, within these bounds. The ray-march envelope is the union of every
+// possible local layer:
+//   bottom = cloudAltitude - 0.5 * swing * cloudThickness
+//   top    = cloudAltitude + (0.5 * swing + maxDepth) * cloudThickness
+// With the default 1,750 m thickness that gives roughly 1,800-2,800 m bases,
+// 3,000-5,100 m tops and a 1.9 * thickness marching envelope.
+const CLOUD_BASE_SWING: f32 = 0.60;
+const CLOUD_DEPTH_MIN: f32 = 0.70;
+const CLOUD_DEPTH_MAX: f32 = 1.30;
 
 struct CloudCfg {
   baseY: f32,
@@ -109,13 +122,12 @@ fn cloudConfig(rd: vec3<f32>) -> CloudCfg {
   return c;
 }
 
-// Density of the cloud medium at a world-space point, 0 in clear air. `dist`
-// is the camera distance of the sample and drives a cheap level of detail:
-// close clouds get the crisp erosive octaves, distant ones keep the broad body.
-fn cloudDensity(p: vec3<f32>, c: CloudCfg, dist: f32) -> f32 {
-  if (c.coverage <= 0.0001) { return 0.0; }
-  let h = (p.y - c.baseY) / c.thickness;
-  if (h < 0.0 || h > 1.0) { return 0.0; }
+// Density of the cloud medium at a world-space point, 0 in clear air, plus the
+// sample's height within its local cloud layer. `dist` is the camera distance
+// of the sample and drives a cheap level of detail: close clouds get the crisp
+// erosive octaves, distant ones keep the broad body.
+fn cloudMedium(p: vec3<f32>, c: CloudCfg, dist: f32) -> vec2<f32> {
+  if (c.coverage <= 0.0001) { return vec2<f32>(0.0); }
 
   // At the default cloud scale one tile of the 3D texture spans about 6 km of
   // cloud, so the largest puffs are well over a kilometre across and each tile
@@ -129,10 +141,23 @@ fn cloudDensity(p: vec3<f32>, c: CloudCfg, dist: f32) -> f32 {
   let wq = vec3<f32>(p.x, 0.37, p.z) * baseFreq * 0.28 +
            vec3<f32>(c.wind.x * 0.35, 0.0, c.wind.y * 0.35) +
            vec3<f32>(3.1, 0.0, 1.7) + vec3<f32>(fieldOffset.x, 0.0, fieldOffset.y) * 0.28;
-  let weather = textureSampleLevel(cloudNoise, cloudSamp, wq, 0.0).r;
+  let weatherSample = textureSampleLevel(cloudNoise, cloudSamp, wq, 0.0);
+  let weather = weatherSample.r;
 
   // Skip the billow fetch where the weather map is already clear.
-  if (weather + c.bias < 0.30) { return 0.0; }
+  if (weather + c.bias < 0.30) { return vec2<f32>(0.0); }
+
+  // The weather fetch also carries a second, finer fBm field. It gently raises
+  // and lowers the condensation level across the bank, while the weather field
+  // itself controls how vertically developed each part of it is. A cloud that
+  // sits lower therefore does not share its base with a wispy neighbour, and
+  // cloud tops climb and fall independently as well.
+  let layer = smoothstep(0.20, 0.80, weatherSample.a);
+  let localBase = c.baseY + (layer - 0.5) * c.thickness * CLOUD_BASE_SWING;
+  let localThickness = c.thickness * mix(CLOUD_DEPTH_MIN, CLOUD_DEPTH_MAX,
+                                         smoothstep(0.32, 0.72, weather));
+  let h = (p.y - localBase) / localThickness;
+  if (h < 0.0 || h > 1.0) { return vec2<f32>(0.0); }
 
   let n = textureSampleLevel(cloudNoise, cloudSamp, q, 0.0);
   let shape = n.r * 0.90 + n.g * 0.10 + (weather - 0.5) * 0.70 + c.bias;
@@ -142,7 +167,7 @@ fn cloudDensity(p: vec3<f32>, c: CloudCfg, dist: f32) -> f32 {
   // Flat dark base, billowing top: the density window narrows with height and
   // the erosion below breaks the top into cumulus turrets.
   d *= smoothstep(0.0, 0.04, h) * (1.0 - smoothstep(0.87, 1.0, h));
-  if (d < 0.002) { return 0.0; }
+  if (d < 0.002) { return vec2<f32>(0.0); }
 
   // Billow detail that comes for free with the main 3D fetch. This keeps the
   // broad masses textured at every distance before the sharper LOD octaves.
@@ -166,7 +191,12 @@ fn cloudDensity(p: vec3<f32>, c: CloudCfg, dist: f32) -> f32 {
     let edge = mix(finer.b, finer.a, 0.30);
     d = smoothstep(0.0, 0.48, d - (1.0 - edge) * 0.28 * c.detail);
   }
-  return d;
+  return vec2<f32>(d, h);
+}
+
+// Density-only accessor for the short sun-direction extinction march.
+fn cloudDensity(p: vec3<f32>, c: CloudCfg, dist: f32) -> f32 {
+  return cloudMedium(p, c, dist).x;
 }
 
 // Beer-Lambert transmittance toward the sun, with a generous dual-lobe
@@ -186,8 +216,10 @@ fn cloudSunTransmittance(p: vec3<f32>, c: CloudCfg, dist: f32) -> f32 {
 }
 
 fn cloudIntegrate(ro: vec3<f32>, rd: vec3<f32>, maxDist: f32, c: CloudCfg, jitter: f32) -> vec4<f32> {
-  let baseY = c.baseY;
-  let topY = baseY + c.thickness;
+  // Intersect the full envelope that contains every possible local layer;
+  // cloudMedium() rejects samples outside the local base/top at each step.
+  let baseY = c.baseY - 0.5 * CLOUD_BASE_SWING * c.thickness;
+  let topY = c.baseY + (0.5 * CLOUD_BASE_SWING + CLOUD_DEPTH_MAX) * c.thickness;
   var tA = 0.0;
   var tB = 0.0;
   if (abs(rd.y) < 1e-5) {
@@ -204,7 +236,9 @@ fn cloudIntegrate(ro: vec3<f32>, rd: vec3<f32>, maxDist: f32, c: CloudCfg, jitte
   let tFar = min(tB, maxDist);
   if (tFar <= tNear) { return vec4<f32>(0.0); }
 
-  let dtMin = c.thickness * 0.025;
+  // 64 steps at this minimum comfortably cross the expanded 1.9 * thickness
+  // envelope even for a camera close to the local cloud layer.
+  let dtMin = c.thickness * 0.030;
   // Never let a distant grazing ray take steps larger than the slab can
   // resolve; near the horizon that was what produced striped, undersampled
   // cloud bands. Close samples still use the smaller distance-scaled step.
@@ -219,9 +253,10 @@ fn cloudIntegrate(ro: vec3<f32>, rd: vec3<f32>, maxDist: f32, c: CloudCfg, jitte
     if (t > tFar) { break; }
     let dt = clamp(t * 0.025, dtMin, dtMax);
     let p = ro + rd * t;
-    let d = cloudDensity(p, c, t);
+    let medium = cloudMedium(p, c, t);
+    let d = medium.x;
     if (d > 0.02) {
-      let h = clamp((p.y - baseY) / c.thickness, 0.0, 1.0);
+      let h = clamp(medium.y, 0.0, 1.0);
       let sunT = cloudSunTransmittance(p, c, t);
       let ambient = c.ambient * mix(0.55, 1.0, smoothstep(0.05, 0.75, h));
       // Powder darkening keeps the interiors of dense puffs from blowing out.

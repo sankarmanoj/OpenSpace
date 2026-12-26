@@ -84,7 +84,7 @@ Material* labelMaterial(const std::string& name, const std::string& text, const 
 
 // Top-down RP-01 silhouette used for the craft marker on the orbit map. The
 // icon is drawn nose-up so a simple in-plane rotation shows the pod's attitude.
-TextureAsset* craftIconTexture() {
+TextureAsset* podIconTexture() {
     return canvasTexture(256, 256, [](Canvas2D& c) {
         c.setLineJoin("round");
         c.setLineCap("round");
@@ -138,9 +138,52 @@ TextureAsset* craftIconTexture() {
     }, true, true, "orbit-map-craft-icon");
 }
 
+// Top-down Long Ascent 07 silhouette for the Meridian launch map. Like the pod
+// icon it points up, so the in-plane rotation shows the stack's attitude and
+// the two boosters make the launch vehicle recognisable at map scale.
+TextureAsset* launchVehicleIconTexture() {
+    return canvasTexture(256, 256, [](Canvas2D& c) {
+        c.setLineJoin("round");
+        c.setLineCap("round");
+
+        // Side boosters.
+        c.setFillStyle("#273c4b");
+        c.setStrokeStyle("#b9e6ff");
+        c.setLineWidth(6.0f);
+        c.beginPath(); c.rect(68.0f, 98.0f, 30.0f, 112.0f); c.fill(); c.stroke();
+        c.beginPath(); c.rect(158.0f, 98.0f, 30.0f, 112.0f); c.fill(); c.stroke();
+        c.beginPath();
+        c.moveTo(68.0f, 98.0f); c.lineTo(83.0f, 68.0f); c.lineTo(98.0f, 98.0f);
+        c.moveTo(158.0f, 98.0f); c.lineTo(173.0f, 68.0f); c.lineTo(188.0f, 98.0f);
+        c.closePath(); c.fill(); c.stroke();
+
+        // Core stage.
+        c.setFillStyle("#eef8ff");
+        c.beginPath(); c.rect(104.0f, 54.0f, 48.0f, 158.0f); c.fill(); c.stroke();
+        c.setFillStyle("#d6a64e");
+        c.beginPath(); c.rect(104.0f, 146.0f, 48.0f, 26.0f); c.fill(); c.stroke();
+
+        // Nose cone and upper stage band.
+        c.setFillStyle("#f5fbff");
+        c.beginPath();
+        c.moveTo(128.0f, 10.0f);
+        c.lineTo(152.0f, 54.0f);
+        c.lineTo(104.0f, 54.0f);
+        c.closePath(); c.fill(); c.stroke();
+        c.setFillStyle("#d2622c");
+        c.beginPath(); c.rect(104.0f, 66.0f, 48.0f, 12.0f); c.fill(); c.stroke();
+
+        // Engine bells.
+        c.setFillStyle("#aab8c4");
+        c.beginPath(); c.rect(110.0f, 212.0f, 36.0f, 22.0f); c.fill(); c.stroke();
+        c.beginPath(); c.rect(72.0f, 210.0f, 22.0f, 20.0f); c.fill(); c.stroke();
+        c.beginPath(); c.rect(162.0f, 210.0f, 22.0f, 20.0f); c.fill(); c.stroke();
+    }, true, true, "orbit-map-launch-icon");
+}
+
 } // namespace
 
-OrbitMap::OrbitMap() : Object("orbit-map") {
+OrbitMap::OrbitMap(const std::string& craftName, bool launchVehicle) : Object("orbit-map") {
     visible = false;
 
     Material* pathMaterial = material("orbit-map-path")
@@ -190,7 +233,7 @@ OrbitMap::OrbitMap() : Object("orbit-map") {
     periMarker_ = addMarker(periMat, "orbit-map-peri-marker");
 
     // The craft is an attitude-aware icon rather than a glowing dot.
-    TextureAsset* iconTexture = craftIconTexture();
+    TextureAsset* iconTexture = launchVehicle ? launchVehicleIconTexture() : podIconTexture();
     Material* iconMaterial = material("orbit-map-craft-icon")
         .shader("pbr")
         .color("#ffffff")
@@ -218,7 +261,7 @@ OrbitMap::OrbitMap() : Object("orbit-map") {
         add(label);
         return label;
     };
-    craftLabel_ = addLabel("orbit-map-craft-label", "RP-01", "#b9ebff");
+    craftLabel_ = addLabel("orbit-map-craft-label", craftName, "#b9ebff");
     apoLabel_ = addLabel("orbit-map-apo-label", "APOAPSIS", "#ffd36b");
     periLabel_ = addLabel("orbit-map-peri-label", "PERIAPSIS", "#72f0c4");
 
@@ -337,6 +380,22 @@ void OrbitMap::sync(const OrbitDisplay& orbit, const PerspectiveCamera& camera) 
     placeMarker(periMarker_, periLocal, showApsides);
     placeLabel(apoLabel_, apoLocal, showApsides, apoRadius);
     placeLabel(periLabel_, periLocal, showApsides, periRadius);
+
+    // On a near-radial launch ascent the current position and apoapsis sit on
+    // the same point, so their billboard plates would overlap. Slide the craft
+    // label sideways until it clears the apsis label while keeping the craft
+    // icon itself exactly on the trajectory.
+    if (showApsides) {
+        const float labelGap = craftLabel_->scale.x * 4.2f;
+        const Mesh* nearLabels[] = {apoLabel_, periLabel_};
+        for (const Mesh* other : nearLabels) {
+            if (!other->visible) continue;
+            if (v3Len(v3Sub(craftLabel_->position, other->position)) < labelGap) {
+                craftLabel_->position = v3Add(craftLabel_->position, v3Scale(right, -labelGap));
+                break;
+            }
+        }
+    }
 }
 
 } // namespace game

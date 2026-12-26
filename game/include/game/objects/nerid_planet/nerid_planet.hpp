@@ -19,11 +19,13 @@ public:
 
     pookoo::Mesh* surface() const noexcept { return surface_; }
     pookoo::Mesh* atmosphere() const noexcept { return atmosphere_; }
-    void setSurfaceMaterial(pookoo::Material* material) noexcept;
+    void setSurfaceMaterial(pookoo::Material* material, bool satelliteMaps = false) noexcept;
+    bool usesSatelliteMaps() const noexcept { return usesSatelliteMaps_; }
 
 private:
     pookoo::Mesh* surface_ = nullptr;
     pookoo::Mesh* atmosphere_ = nullptr;
+    bool usesSatelliteMaps_ = false;
 };
 
 } // namespace game

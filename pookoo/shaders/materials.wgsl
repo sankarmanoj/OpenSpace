@@ -581,6 +581,10 @@ fn fs_planet(input: VSOut) -> MRT {
   let belowLimb = max(horizon - rayDown.y, 0.0);
   let NoL = dot(N, L);
   let daylight = clamp(NoL * 0.5 + 0.5, 0.0, 1.0);
+  // Map view flags the planet material through the unused clearcoat slot.
+  // The far-out orbit map needs the whole visible hemisphere readable from
+  // any camera angle, so clouds become thinner and ocean glints soften.
+  let mapBlend = select(0.0, 1.0, O.material.w > 0.5);
 
   var col = vec3<f32>(0.0);
   if (O.extras.y > 0.5) {
@@ -596,7 +600,7 @@ fn fs_planet(input: VSOut) -> MRT {
     // Blue-dominant pixels are open water; land, snow and ice take the duller
     // rough lobe. This keeps the sun glint on oceans without washing out land.
     let ocean = smoothstep(0.010, 0.080, day.b - max(day.r, day.g) * 0.95);
-    let roughness = mix(0.88, 0.34, ocean);
+    let roughness = mix(0.88, mix(0.34, 0.62, mapBlend), ocean);
     let sun = directBRDF(N, V, L, day, 0.0, roughness, 0.0, 0.14, F.sunColor.rgb);
     let skyAmbient = mix(vec3<f32>(0.005, 0.008, 0.016), vec3<f32>(0.085, 0.125, 0.20), daylight);
     var surface = sun + day * skyAmbient;
@@ -615,10 +619,11 @@ fn fs_planet(input: VSOut) -> MRT {
     let cloudThick = smoothstep(0.20, 0.80, cloudRaw);
     let cloudThin = smoothstep(0.04, 0.42, cloudRaw) * 0.20;
     let cloudCover = clamp(cloudThick * 0.90 + cloudThin, 0.0, 0.95);
+    let mapCloudCover = cloudCover * mix(1.0, 0.55, mapBlend);
     let cloudBase = vec3<f32>(0.78, 0.82, 0.88);
     let cloudSun = directBRDF(N, V, L, cloudBase, 0.0, 0.86, 0.0, 0.20, F.sunColor.rgb);
     let cloudCol = cloudSun + cloudBase * vec3<f32>(0.018, 0.026, 0.046);
-    col = mix(surface, cloudCol, cloudCover);
+    col = mix(surface, cloudCol, mapCloudCover);
 
     // Black Marble city lights appear only once the terminator darkens the
     // surface, and thick cloud hides them.
@@ -646,12 +651,12 @@ fn fs_planet(input: VSOut) -> MRT {
     // Use the mask as coverage and break its soft edges with high-frequency
     // noise, while keeping the interior of cloud banks nearly opaque.
     let cloudGate = cloudBase + (cloudDetail - 0.5) * 0.34;
-    let cloud = smoothstep(0.34, 0.48, cloudGate);
+    let cloud = smoothstep(0.34, 0.48, cloudGate) * mix(1.0, 0.45, mapBlend);
     let cloudTint = vec3<f32>(0.86, 0.88, 0.90) * (0.90 + 0.16 * detailA.g);
 
     let base = mix(surf.rgb * (0.86 + 0.24 * detailA.r + 0.08 * detailB), cloudTint, cloud);
     let ocean = clamp(mask.r * (1.0 - cloud * 0.94), 0.0, 1.0);
-    let roughness = mix(0.90, 0.32, ocean);
+    let roughness = mix(0.90, mix(0.32, 0.60, mapBlend), ocean);
     col = directBRDF(N, V, L, base, 0.0, roughness, 0.0, 0.12, F.sunColor.rgb);
 
     // A broad environment-reflection lobe makes the whole globe read as a pale

@@ -201,6 +201,27 @@ async function main() {
     const t4 = await evaluate('window.__pookoo.scene.time');
     check('scene time advances after resume', t4 - t3 > 0.3, `${(t4 - t3).toFixed(2)} s`);
 
+    // --- Focus loss keeps the simulation moving ----------------------------
+    await evaluate('window.dispatchEvent(new Event("blur"))');
+    await sleep(150);
+    check('blurring stops rendering without pausing',
+      await evaluate('window.__pookoo.getUiState().rendering') === false &&
+      await evaluate('window.__pookoo.getUiState().paused') === false);
+    const t5 = await evaluate('window.__pookoo.scene.time');
+    await sleep(700);
+    const t6 = await evaluate('window.__pookoo.scene.time');
+    check('scene time advances while the window is unfocused', t6 - t5 > 0.4,
+      `${(t6 - t5).toFixed(2)} s`);
+    await evaluate('window.dispatchEvent(new Event("focus"))');
+    await sleep(150);
+    check('focus returns rendering to active',
+      await evaluate('window.__pookoo.getUiState().rendering') === true);
+    const t7 = await evaluate('window.__pookoo.scene.time');
+    await sleep(600);
+    const t8 = await evaluate('window.__pookoo.scene.time');
+    check('scene time advances again after focus', t8 - t7 > 0.3,
+      `${(t8 - t7).toFixed(2)} s`);
+
     await fpsNow('after pause/resume');
 
     // --- Keyboard shortcuts -------------------------------------------------

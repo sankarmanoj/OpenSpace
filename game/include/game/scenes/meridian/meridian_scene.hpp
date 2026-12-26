@@ -10,6 +10,7 @@
 namespace game {
 
 class NeridPlanet;
+class OrbitMap;
 class Rocket;
 class RocketFlight;
 
@@ -30,12 +31,31 @@ public:
     NeridPlanet& planet() noexcept;
     const NeridPlanet& planet() const noexcept;
 
+    OrbitMap& orbitMap() noexcept { return *orbitMap_; }
+    const OrbitMap& orbitMap() const noexcept { return *orbitMap_; }
+
+    /** Show/hide the projected-ascent map (usable before, during and after staging). */
+    void setMapView(bool visible) noexcept;
+    bool mapView() const noexcept { return mapView_; }
+    /** Refresh the map overlay from the current flight state and camera. */
+    void syncOrbitMap();
+    void applyMapEnvironment() noexcept;
+    void updateMapLighting() noexcept;
+
     pookoo::Node* environmentRoot() const noexcept { return environmentRoot_; }
 
 private:
     Rocket* rocket_ = nullptr;
     NeridPlanet* planet_ = nullptr;
+    OrbitMap* orbitMap_ = nullptr;
+    bool mapView_ = false;
+    bool mapPlanetSaved_ = false;
+    float mapSavedPlanetClearcoat_ = 0.0f;
+    pookoo::Sky mapSavedSky_{};
+    pookoo::Fog mapSavedFog_{};
+    bool mapEnvironmentSaved_ = false;
     pookoo::Node* environmentRoot_ = nullptr;
+    pookoo::Node* earthSpin_ = nullptr;
     std::unique_ptr<RocketFlight> flight_;
 };
 
